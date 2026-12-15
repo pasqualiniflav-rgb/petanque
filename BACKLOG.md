@@ -370,12 +370,39 @@ Livré : `fenetreDessus` / `terrainDepuisCanvas` et `gesteFronde` dans `App.jsx`
 
 **Signalé, non corrigé.**
 
-- **Le didacticiel enseigne encore la fronde.** Ses trois écrans (« Vise », « Tire en arrière », « Relâche ») décrivent un geste qui n'est plus celui par défaut. C'est un défaut introduit par ce lot, mais réécrire trois écrans de didacticiel n'est demandé nulle part dans la mission : à arbitrer.
-- **Le chronomètre lance encore au hasard**, par le chemin de la fronde, même avec la Donnée choisie. C'est le lot 3 (« le chrono lance la visée du moment ») — rien n'a été touché ici.
+- ~~**Le didacticiel enseigne encore la fronde.**~~ Arbitré par Flavio : réécrit au lot 3, textes du prototype, celui de la fronde conservé pour le réglage Fronde.
+- ~~**Le chronomètre lance encore au hasard**, par le chemin de la fronde.~~ Fait au lot 3.
 - **Jouabilité de `metres` en classique** : avec 14 m sur 520 px (37,1 px/m), la demi-portée roule long. Une cible posée à 6 m envoie la boule — ou le cochonnet — jusqu'à la ligne de fond. C'est exactement ce qui est à juger en partie ; la valeur se règle en une ligne (voir ci-dessous).
 - **Le cercle au plus serré, en vue joueur sur le grand terrain**, mesure environ 24 px à l'écran : juste au seuil de lisibilité proposé pour le lot 4. À regarder là-bas.
 
 **Régler `metres`.** Les deux valeurs vivent dans un seul bloc en tête d'`App.jsx` (`export const METRES = { classique: 14, long: 10 }`), avec le sens de chaque variation. Après un changement, `tests/donnee.js` affiche les px/m, la profondeur utile et, coup par coup, ce qui sort du terrain — de quoi trancher sans relancer une partie. La valeur entre dans le calcul du corps lancé : elle doit rester la même sur tous les appareils, donc pas de réglage local.
+
+## 🤖 Lot 3 — le chrono et les bots *(mission-lancer-donnee.md)*
+
+Les bots jouent désormais à la donnée, quel que soit le réglage de l'appareil qui les héberge : ils cherchent un couple (coup, point de chute), puis leur main tremble à concentration fixe — Fanny 1,5, Pointeur 0,8, Fada 0,55. Le chronomètre, lui, respecte l'intention du joueur : une cible posée part avec la visée de cet instant. Le didacticiel a été réécrit pour la donnée (demandé par Flavio en plus de la mission).
+
+Livré dans `App.jsx` : `coupDuBot` réécrit, `simulerDonnee`, `chutePour`, `etatVisee`, `lancerDuChrono`, `lancerDonnee` (le chemin unique du tirage), le `Didacticiel` à deux jeux d'écrans. Bancs : `tests/bots.js` et `tests/chrono.js`.
+
+| Ce qui doit être prouvé | Preuve | Résultat |
+|---|---|---|
+| Les niveaux se distinguent | `tests/bots.js` : 200 mènes par niveau et par terrain | **Classique** — Fada **26 px**, Pointeur **36 px**, Fanny **113 px** ; **Long** — Fada **30 px**, Pointeur **35 px**, Fanny **62 px**. L'ordre tient sur les deux terrains ✅ |
+| Le bot ne fige pas l'appareil | temps de réflexion par coup, mesuré contre le cerveau du commit de départ dans le même processus | **partout plus rapide** : classique −47 % (Fanny), −3 % (Pointeur), −33 % (Fada) ; long −35 %, −45 %, −49 %. Pire écart : **−3 %** ✅ |
+| Le chrono lance la visée du moment | `tests/chrono.js`, puis le banc à l'écran | cible posée, doigt immobile depuis 0,4 / 1,3 / 2,0 / 3,5 s → corps lancé **vers la cible**, concentration **exactement** celle de l'instant ; doigt levé ou en mouvement → 1,7. 2 000 lancers par concentration : **tous dans l'ellipse** attendue. À l'écran, 21 s sautées avec la main posée : le corps annoncé porte `atterrit`, vitesse 4,39 px/image, chute à 246 px pour une cible visée à 253 px — dans la dispersion ✅ |
+| Sans cible, rien ne change | `tests/chrono.js`, puis le banc à l'écran | sans cible, sans visée, ou réglage Fronde : `lancerDuChrono` rend `null`, l'appelant garde le hasard d'avant. À l'écran, 21 s sautées sans cible : le corps annoncé **n'a pas d'`atterrit`** — c'est le lancer au hasard d'avant, au champ près ✅ |
+
+**Comment le bot cherche.** Il essaie des couples (coup, point de chute) : pour trois coups — roulette, demi-portée, plombée — il vise une distance d'ARRÊT autour du cochonnet (de 0,86 à 1,12 fois la distance au cochonnet), et `chutePour` inverse « chute + roulé » pour trouver où poser la boule. C'est de l'arithmétique, pas de la simulation : vingt dichotomies coûtent moins qu'un seul lancer rejoué, et le bot peut chercher là où ça compte au lieu de balayer les chutes à l'aveugle. Pour le tir, les points essayés sont les boules adverses elles-mêmes — la donnée posée sur une boule, c'est le tir au fer du lot 1. Fanny ne tire pas, comme avant.
+
+**Pourquoi c'est plus rapide qu'avant.** L'ancien cerveau balayait une grille (angle × force) de 4×4 à 8×8, deux fois (pointé et tir), puis affinait. Le nouveau n'essaie que des points plausibles. Deux resserrements ont été nécessaires pour tenir l'enveloppe : sur le grand terrain, la largeur ne pèse presque rien devant la longueur — on n'y balaie que l'axe, l'affinage va chercher les côtés ; et Fanny ne balaie jamais large, ce qui est aussi dans son caractère de débutante. Sans ces deux retouches, Fanny coûtait +362 % en classique et le grand terrain +15 à +119 %.
+
+**La mesure des niveaux.** « La distance au cochonnet » d'une équipe, à la pétanque, c'est celle de sa **meilleure boule** : c'est elle qui marque, et c'est elle que `noterTapis` optimise. La moyenne des trois boules est donnée en complément dans la sortie du banc, mais elle sépare mal : une fois la première boule placée, les deux suivantes n'ont presque plus de gradient à suivre, et les trois niveaux s'y rejoignent sur le grand terrain (118 / 93 / 95 px). Sur la meilleure boule, l'ordre est net et tient sur les deux terrains.
+
+**Le didacticiel** (demandé par Flavio en plus de la mission). Trois écrans, textes repris du prototype (« La Donnée v2 ») : « POSE LE DOIGT SOUS L'ENDROIT VISÉ », « NE BOUGE PLUS », « LÈVE LE DOIGT POUR LANCER », avec leurs trois dessins — la cible qui se pose au-dessus du doigt, le cercle qui se resserre et devient jaune, la boule qui tombe dans le cercle. **Le didacticiel de la fronde reste intact** et réapparaît dès que la fronde est choisie en réglage ; l'écran d'aide (« Le geste ») suit la même bascule. Vérifié à l'écran dans les deux réglages.
+
+**Signalé, non corrigé.**
+
+- Le message « Temps écoulé — la boule part toute seule ! » n'a jamais le temps de s'afficher : `throwBoule` remet la plaque à vide dès qu'il démarre. C'est le comportement d'avant, pas une régression du lot — mais il ne sert à rien en l'état.
+- Le bot ne connaît pas encore la **pose courte volontaire** : il vise toujours une distance d'arrêt autour du cochonnet, jamais une boule à pousser ni un trou à boucher. C'était déjà vrai avant.
+- `METRES` n'a pas bougé : à juger en partie, comme convenu.
 
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 

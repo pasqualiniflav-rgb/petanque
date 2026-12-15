@@ -1,7 +1,11 @@
 // L'horloge du tour ne doit repartir QUE quand le tour change. Avant, elle
 // s'ancrait sur `rev`, qui bouge à chaque écriture : un joueur qui rejoignait
 // en pleine partie rendait vingt secondes au joueur en train de viser.
-import { cleDuTour, nextToPlay } from "../App.jsx";
+// Depuis le lancer à la donnée, ce banc vérifie aussi ce que le chronomètre
+// lance quand le temps est écoulé : la visée de l'instant si une cible est
+// posée, le hasard d'avant sinon.
+import { cleDuTour, nextToPlay, lancerDuChrono, etatVisee, concentration,
+         lancerDonnee, dispersion, pxParMetre, TERRAINS } from "../App.jsx";
 
 let ko = 0;
 const ok = (b, m) => { console.log((b ? "  ✓ " : "  ✗ ") + m); if (!b) ko++; };
@@ -74,6 +78,72 @@ console.log("=== L'horloge du tour ===");
   ok(cle(aProche) !== cle(bProche), "joueur au tour différent : clé changée");
   ok(cle(aProche).split("|")[2] === cle(bProche).split("|")[2],
      "... alors que le nombre de boules posées est identique");
+}
+
+// --- Le chronomètre, à la donnée ------------------------------------
+console.log("\nTemps écoulé : ce que le chronomètre lance");
+{
+  const T = TERRAINS.classique;
+  const cible = { x: 190, y: 240 };
+
+  // 1. Sans cible posée, rien ne change : on rend null, l'appelant lance
+  //    au hasard exactement comme avant.
+  ok(lancerDuChrono("donnee", { cible: null, drag: false, ht: 0 }, "demi") === null,
+     "sans cible posée : aucun lancer à la donnée, on garde le hasard d'avant");
+  ok(lancerDuChrono("donnee", null, "demi") === null,
+     "sans visée du tout : idem");
+  ok(lancerDuChrono("fronde", { cible, drag: true, ht: 2 }, "demi") === null,
+     "réglage Fronde : le chronomètre garde le hasard, même avec une cible posée");
+
+  // 2. Cible posée, doigt posé et immobile : la boule part vers la cible,
+  //    avec la concentration DE CET INSTANT.
+  for (const ht of [0.4, 1.3, 2.0, 3.5]) {
+    const V = { cible, drag: true, ht };
+    const c = lancerDuChrono("donnee", V, "plombee");
+    const attendu = concentration(ht);
+    ok(c && c.cible.x === cible.x && c.cible.y === cible.y && c.coup === "plombee"
+       && Math.abs(c.s - attendu) < 1e-12,
+       `doigt immobile depuis ${ht} s : vers la cible, concentration ${c.s.toFixed(3)} (attendu ${attendu.toFixed(3)})`);
+  }
+
+  // 3. Doigt levé, ou en mouvement : s = 1,7.
+  ok(lancerDuChrono("donnee", { cible, drag: false, ht: 3 }, "demi").s === 1.7,
+     "doigt levé : concentration 1,7");
+  ok(lancerDuChrono("donnee", { cible, drag: true, ht: 0.1 }, "demi").s === 1.7,
+     "doigt en mouvement (l'immobilité vient d'être remise à zéro) : concentration 1,7");
+  ok(etatVisee({ cible, drag: true, ht: 0.1 }).etat === "libre",
+     "... et le cercle est au plus large");
+
+  // 4. Le corps qui part va bien vers la cible, dispersé à la valeur de s
+  //    attendue : 2 000 tirages, tous dans l'ellipse de cette concentration.
+  for (const ht of [1.3, 3.5]) {
+    const c = lancerDuChrono("donnee", { cible, drag: true, ht }, "demi");
+    const { lat, prof } = dispersion(T, Math.hypot(cible.x - T.W / 2, cible.y - (T.L - 30)), "demi", c.s);
+    const DEP = { x: T.W / 2, y: T.L - 30 };
+    const dx = cible.x - DEP.x, dy = cible.y - DEP.y, D = Math.hypot(dx, dy);
+    const ux = dx / D, uy = dy / D;
+    let graine = 7, dehors = 0, pireEcart = 0;
+    const rnd = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 2000; i++) {
+      const corps = lancerDonnee(T, "demi", c.cible, c.s, {}, rnd);
+      // le corps part du cercle vers son point de chute : on le retrouve
+      // par sa direction et son compteur de vol
+      const v = Math.hypot(corps.vx, corps.vy);
+      const chute = { x: DEP.x + (corps.vx / v) * corps.air, y: DEP.y + (corps.vy / v) * corps.air };
+      const dp = (chute.x - cible.x) * ux + (chute.y - cible.y) * uy;
+      const dl = (chute.x - cible.x) * uy - (chute.y - cible.y) * ux;
+      const r = Math.hypot(dp / prof, dl / lat);
+      pireEcart = Math.max(pireEcart, r);
+      if (r > 1.001) dehors++;
+    }
+    ok(dehors === 0, `concentration ${c.s.toFixed(2)} : 2 000 lancers, tous dans l'ellipse ` +
+       `${(2 * lat).toFixed(0)} × ${(2 * prof).toFixed(0)} px (rayon maximal ${pireEcart.toFixed(3)})`);
+  }
+
+  // 5. Une main posée vise plus serré qu'une main qui tremble.
+  const serre = lancerDuChrono("donnee", { cible, drag: true, ht: 1.3 }, "demi").s;
+  const tremble = lancerDuChrono("donnee", { cible, drag: true, ht: 4.6 }, "demi").s;
+  ok(serre < tremble, `main posée ${serre.toFixed(2)} contre main qui tremble ${tremble.toFixed(2)}`);
 }
 
 console.log(ko ? `\n${ko} échec(s).` : "\nTout passe.");

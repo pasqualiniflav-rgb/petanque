@@ -72,7 +72,11 @@ Tolérance : ±3 % sur les portées. Le script sort en erreur au premier écart.
 
 `tests/chrono.js` vérifie que l'horloge du tour s'ancre sur l'identité du
 tour et non sur `rev` : une écriture qui ne joue rien (joueur qui rejoint,
-tournée proposée, réglage changé) ne remet pas le chronomètre à zéro.
+tournée proposée, réglage changé) ne remet pas le chronomètre à zéro. Il
+vérifie aussi ce que le chronomètre lance à l'échéance : la visée de
+l'instant quand une cible est posée (cible et concentration du moment), le
+hasard d'avant sinon — et que le corps qui part tombe bien dans l'ellipse
+de cette concentration.
 
 ```bash
 npx esbuild tests/chrono.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/chrono.cjs && node /tmp/chrono.cjs
@@ -96,7 +100,15 @@ npx esbuild tests/figures.js --bundle --platform=node --alias:react=./tests/reac
 
 `tests/bots.js` vérifie la règle « qui joue pour un bot » (hôte présent,
 hôte disparu, bot arrivé en cours de partie, joueur remplacé, hôte remplacé,
-lancer déjà annoncé) et que le cerveau accepte un joueur remplacé.
+lancer déjà annoncé), que le cerveau rend un coup à la donnée, que les trois
+niveaux se distinguent à la mesure (200 mènes par niveau et par terrain,
+distance de la meilleure boule au cochonnet) et que le temps de réflexion
+par coup reste imperceptible. Il tourne en **deux minutes environ** : les
+1 200 mènes rejouent toute la physique.
+
+```bash
+npx esbuild tests/bots.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/bots.cjs && node /tmp/bots.cjs
+```
 
 `tests/tir.js` vérifie la règle d'or du tir : à force égale il porte à la même
 distance que le pointé (±5 % aux forces 25/50/75/100) et, s'il ne frappe rien,

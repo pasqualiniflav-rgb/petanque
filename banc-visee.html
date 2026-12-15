@@ -106,10 +106,13 @@ window.PETANQUE_APP = true;
 // prendre une capture. On le gèle le temps de la pose, puis on le relâche.
 (() => {
   const vrai = Date.now.bind(Date);
-  let fige = 0;
-  Date.now = () => fige || vrai();
+  let fige = 0, saut = 0;
+  Date.now = () => (fige || vrai()) + saut;
   window.BANC.gelerTour = () => { fige = vrai(); return fige; };
   window.BANC.degelerTour = () => { fige = 0; };
+  // Sauter dans le temps du tour : les vingt secondes du chronomètre
+  // s'écoulent d'un coup, sans attendre.
+  window.BANC.sauterTour = ms => { saut += ms; return saut; };
 })();
 // LES MESSAGES PASSAGERS durent 1,5 s : moins qu'un aller-retour d'outil.
 // Le banc sait étirer les minuteries le temps d'une capture. Le jeu n'en
@@ -280,6 +283,6 @@ window.TXT = () => [...new Set(Array.from(document.querySelectorAll("div"))
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script src="app.js"></script>
+<script>document.write('<script src="app.js?' + Date.now() + '"><\/script>')</script>
 </body>
 </html>

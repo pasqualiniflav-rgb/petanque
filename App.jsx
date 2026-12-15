@@ -465,6 +465,26 @@ export function tirerChute(T, cible, coup, s, rnd) {
   return { x: cible.x + ux * dp + uy * dl, y: cible.y + uy * dp - ux * dl };
 }
 
+// L'ÉTAT DU CERCLE et la concentration qui va avec, déduits de la seule
+// visée. Doigt qui bouge — ou moins de 0,15 s d'immobilité — : grand
+// cercle, s = 1,7. Ensuite la concentration commande, et sous 0,75 la main
+// est posée. Pure, pour que le chronomètre et le banc lisent la même chose.
+export function etatVisee(V) {
+  if (!(V && V.drag && V.cible && V.ht > 0.15)) return { etat: "libre", s: 1.7 };
+  const s = concentration(V.ht);
+  return { etat: V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble"), s };
+}
+
+// CE QUE LE CHRONOMÈTRE LANCE quand le temps est écoulé, pour le joueur
+// dont c'est le tour SUR CET APPAREIL. Une cible posée est une intention :
+// la boule part avec la visée de cet instant — la cible du moment, et la
+// concentration du moment. Sans cible posée, ou à la fronde, on rend null :
+// l'appelant lance au hasard, exactement comme avant.
+export function lancerDuChrono(lancer, V, coup) {
+  if (lancer !== "donnee" || !V || !V.cible) return null;
+  return { coup, cible: { ...V.cible }, s: etatVisee(V).s };
+}
+
 // LE CORPS LANCÉ À LA DONNÉE. Même format que corpsLance : il part de
 // departDe(T), vole jusqu'au point de chute (déjà tiré, en coordonnées
 // terrain), puis roule. `point` ne descend jamais de l'écran : la
@@ -510,6 +530,14 @@ export function corpsDonnee(T, coup, point, sup) {
            air: air - air * 1e-9,
            atterrit: vRoule / v, vx: ux * v, vy: uy * v, ...sup };
 }
+
+// LE LANCER À LA DONNÉE, de bout en bout : le point de chute est tiré ICI,
+// une seule fois, sur l'appareil du lanceur, puis le corps en découle. Le
+// jeu, les bots et les bancs passent tous par là — un seul chemin.
+export function lancerDonnee(T, genre, cible, s, sup, rnd) {
+  return corpsDonnee(T, genre, tirerChute(T, cible, genre, s, rnd), sup);
+}
+
 
 function makeBodies(st) {
   const m = st.mene;
@@ -609,10 +637,14 @@ export function stepPhysics(bodies, T) {
 // chemin normal, si bien que les autres appareils le rejouent sans rien
 // savoir de sa réflexion.
 
+// `s` : la concentration FIXE de la main du bot — c'est tout son tremblement,
+// puisqu'il joue à la donnée. 0,55 est le palier d'un joueur qui tient sa
+// main ; 1,7 est une main qui bouge encore. `grille` et `affine` règlent la
+// largeur de sa recherche.
 const NIVEAUX_BOT = {
-  fanny:    { nom: "Fanny",   sous: "débutante",  grille: 4, affine: 0, bruitA: 0.45, bruitF: 22, tire: false },
-  pointeur: { nom: "Pointeur", sous: "correct",   grille: 6, affine: 1, bruitA: 0.14, bruitF: 8,  tire: true },
-  fada:     { nom: "Fada",    sous: "chirurgical", grille: 8, affine: 2, bruitA: 0.03, bruitF: 2,  tire: true },
+  fanny:    { nom: "Fanny",   sous: "débutante",  grille: 4, affine: 0, s: 1.5,  tire: false },
+  pointeur: { nom: "Pointeur", sous: "correct",   grille: 6, affine: 1, s: 0.8,  tire: true },
+  fada:     { nom: "Fada",    sous: "chirurgical", grille: 8, affine: 2, s: 0.55, tire: true },
 };
 const ORDRE_BOTS = ["fanny", "pointeur", "fada"];
 // Pour le dé de l'accueil : de quoi se trouver un prénom d'ici en un geste.
@@ -666,6 +698,32 @@ export function simulerCoup(st, T, team, angle, power, mode) {
   while (stepPhysics(bodies, T) && n++ < 900) {}
   return bodies;
 }
+// Le même, à la donnée : le bot pose un point de chute, sans dispersion.
+// Sa main tremblera après, au lancer.
+export function simulerDonnee(st, T, team, coup, cible) {
+  const bodies = makeBodies(st);
+  const genre = !st.mene.cochonnet ? "coch" : coup;
+  bodies.push(corpsDonnee(T, genre, cible, genre === "coch" ? {} : { team }));
+  let n = 0;
+  while (stepPhysics(bodies, T) && n++ < 900) {}
+  return bodies;
+}
+
+// À quelle distance du cercle faut-il POSER la boule pour qu'elle s'arrête
+// à `d` ? On inverse « chute + roulé », qui croît avec la chute. C'est de
+// l'arithmétique, pas de la simulation : vingt dichotomies coûtent moins
+// qu'un seul lancer rejoué, et le bot peut ensuite chercher là où ça compte.
+export function chutePour(T, coup, d) {
+  const pm = pxParMetre(T);
+  const vif = coup === "coch" ? T.cochVif : 1;
+  const trajet = coup === "coch" ? "demi" : coup;
+  const arret = air => air + volDonnee(trajet, air / pm).roule * pm * vif;
+  let lo = pm, hi = Math.max(lo + 1, Math.min(d, T.L - 30));
+  if (arret(lo) >= d) return lo;
+  if (arret(hi) <= d) return hi;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (arret(m) < d) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
 
 // Ce que vaut un tapis de boules pour l'équipe qui vient de jouer
 function noterTapis(bodies, T, team) {
@@ -694,49 +752,98 @@ function noterCochonnet(bodies, T) {
   return -Math.abs(d - cible) / ech - (Math.abs(coch.x - T.W / 2) / ech) * 0.4;
 }
 
-// Le coup que le bot va tenter : le meilleur qu'il ait trouvé, puis le
-// tremblement de sa main.
+// LE COUP DU BOT, à la donnée. Il joue toujours ainsi, quel que soit le
+// réglage de l'appareil qui l'héberge : c'est le coup du jeu, pas celui de
+// l'hôte. Il cherche comme avant — des essais rejoués dans sa tête, la
+// meilleure note l'emporte — mais sur un couple (coup, point de chute).
+//
+// Les points essayés : le long de la ligne qui va du cercle au cochonnet,
+// à plusieurs distances d'ARRÊT, avec des décalages latéraux. Pour chaque
+// distance d'arrêt voulue, `chutePour` donne la chute correspondante au
+// coup choisi — inutile de balayer les chutes à l'aveugle. Pour le tir,
+// les points visés sont les boules adverses elles-mêmes.
 export function coupDuBot(st, T, joueur) {
   const niv = NIVEAUX_BOT[joueur.niveau] || NIVEAUX_BOT.pointeur;
   const ouvre = !st.mene.cochonnet;
+  const DEP = departDe(T);
   const noter = ouvre
     ? bodies => noterCochonnet(bodies, T)
     : bodies => noterTapis(bodies, T, joueur.team);
-  const modes = ouvre || !niv.tire || !st.mene.boules.some(b => b.team !== joueur.team)
-    ? ["point"] : ["point", "tir"];
-  const A = T.angleMax;
-  // Le grand terrain simule huit sous-pas par image : on y cherche moins
+  // Le grand terrain simule douze sous-pas par image : on y cherche moins
   // large, sinon le bot fige l'appareil le temps de réfléchir.
-  const g = T.camera ? Math.max(4, niv.grille - 3) : niv.grille;
+  const g = T.camera ? Math.max(3, niv.grille - 3) : niv.grille;
   const affine = T.camera ? Math.min(1, niv.affine) : niv.affine;
+  const borne = p => ({
+    x: Math.max(R_BOULE + 4, Math.min(T.W - R_BOULE - 4, p.x)),
+    y: Math.max(R_BOULE + 4, Math.min(DEP.y - pxParMetre(T), p.y)),
+  });
   let best = null;
-  const essayer = (angle, power, mode) => {
-    const a = Math.max(-A, Math.min(A, angle));
-    const p = Math.max(25, Math.min(100, power));
-    const note = noter(simulerCoup(st, T, joueur.team, a, p, mode));
-    if (!best || note > best.note) best = { angle: a, power: p, mode, note };
+  const essayer = (coup, p) => {
+    const cible = borne(p);
+    const note = noter(simulerDonnee(st, T, joueur.team, coup, cible));
+    if (!best || note > best.note) best = { coup, cible, note };
   };
-  for (const mode of modes) {
-    for (let i = 0; i < g; i++) {
-      for (let j = 0; j < g; j++) {
-        essayer(-A + (2 * A * i) / (g - 1), 25 + (75 * j) / (g - 1), mode);
+
+  if (ouvre) {
+    // Ouvrir la mène : une seule trajectoire, on cherche la distance.
+    const vise = Math.min((T.L - 30) * 0.86, T.cochMin * 1.5);
+    const n = Math.max(4, g + 2);
+    const lats = (T.camera || niv.grille < 6) ? [0] : [0, -1, 1];
+    for (let i = 0; i < n; i++) {
+      const d = vise * (0.8 + (0.45 * i) / (n - 1));
+      const chute = chutePour(T, "coch", d);
+      for (const lat of lats) essayer("coch", { x: DEP.x + lat * T.W * 0.12, y: DEP.y - chute });
+    }
+  } else {
+    const coch = st.mene.cochonnet;
+    const dx = coch.x - DEP.x, dy = coch.y - DEP.y;
+    const d0 = Math.max(1, Math.hypot(dx, dy));
+    const ux = dx / d0, uy = dy / d0;          // vers le cochonnet
+    const px = uy, py = -ux;                   // et sa perpendiculaire
+    const latMax = Math.min(T.W * 0.18, 5 * R_BOULE);
+    // Les décalages latéraux essayés. Sur le grand terrain, la largeur ne
+    // pèse presque rien devant la longueur : on n'y balaie que l'axe, et
+    // c'est l'affinage qui va chercher les côtés. Fanny, elle, ne balaie
+    // jamais large — c'est une débutante, et c'est aussi ce qui garde le
+    // coût de sa réflexion sous celui de l'ancien cerveau.
+    const lats = (T.camera || niv.grille < 6) ? [0] : [0, -1, 1];
+    // Pointer : on vise une distance d'ARRÊT autour du cochonnet, et on
+    // laisse chutePour trouver où poser la boule pour chaque coup.
+    for (const coup of ["roulette", "demi", "plombee"]) {
+      for (let i = 0; i < g; i++) {
+        const d = d0 * (0.86 + (0.26 * i) / Math.max(1, g - 1));
+        const chute = chutePour(T, coup, d);
+        for (const k of lats) {
+          essayer(coup, { x: DEP.x + ux * chute + px * k * latMax,
+                          y: DEP.y + uy * chute + py * k * latMax });
+        }
+      }
+    }
+    // Tirer : la donnée se pose SUR la boule adverse — c'est le tir au fer.
+    const adverses = st.mene.boules.filter(b => b.team !== joueur.team && !b.dead);
+    if (niv.tire && adverses.length) {
+      const proches = adverses
+        .map(b => ({ b, d: Math.hypot(b.x - coch.x, b.y - coch.y) }))
+        .sort((a, c) => a.d - c.d).slice(0, T.camera ? 2 : 3);
+      const kts = T.camera ? [0] : [0, -0.5, 0.5];
+      for (const { b } of proches) {
+        for (const k of kts) essayer("tir", { x: b.x + px * k * R_BOULE, y: b.y + py * k * R_BOULE });
       }
     }
   }
+
   // puis on resserre autour du meilleur essai
-  let pasA = (2 * A) / (g - 1), pasP = 75 / (g - 1);
+  let pas = ouvre ? T.L * 0.05 : Math.min(T.L * 0.04, 4 * R_BOULE);
   for (let k = 0; k < affine; k++) {
-    pasA /= 2; pasP /= 2;
+    pas /= 2;
     const b = best;
-    for (const da of [-1, 0, 1]) for (const dp of [-1, 0, 1]) {
-      if (da || dp) essayer(b.angle + da * pasA, b.power + dp * pasP, b.mode);
+    for (const ddx of [-1, 0, 1]) for (const ddy of [-1, 0, 1]) {
+      if (ddx || ddy) essayer(b.coup, { x: b.cible.x + ddx * pas, y: b.cible.y + ddy * pas });
     }
   }
-  return { // la main tremble, mais reste dans les bornes du lancer
-    angle: Math.round(Math.max(-A, Math.min(A, best.angle + (Math.random() - 0.5) * 2 * niv.bruitA * A))),
-    power: Math.round(Math.max(25, Math.min(100, best.power + (Math.random() - 0.5) * 2 * niv.bruitF))),
-    mode: best.mode,
-  };
+  // Sa main tremble ensuite, à concentration fixe : c'est tout son niveau.
+  // Le tirage du point de chute, lui, se fait au lancer — une seule fois.
+  return { coup: best.coup, cible: best.cible, s: niv.s };
 }
 
 // ---------- Ambiance sonore ---------------------------------------
@@ -2055,25 +2162,76 @@ const ivresseStyle = n => n ? {
 // À la première partie sur l'appareil : trois étapes, un tap pour passer.
 // Revoyable depuis l'aide.
 
-function Didacticiel({ fermer }) {
+// Le didacticiel suit le LANCER CHOISI : à la donnée on apprend à poser une
+// cible et à tenir sa main, à la fronde on apprend à tirer en arrière. Les
+// textes de la donnée sont ceux du prototype (maquette-lancer-donnee.html,
+// « La Donnée v2 »).
+function Didacticiel({ fermer, lancer }) {
   const S = styles;
   const [etape, setEtape] = React.useState(0);
-  const dessin = i => {
-    const terrain = <rect x="20" y="10" width="80" height="120" rx="3" fill="#d8c49a" stroke={NUIT} strokeWidth="2" />;
-    const doigt = (x, y) => (
-      <g stroke={NUIT} strokeWidth="2" fill="#faf6ea" strokeLinejoin="round">
-        <path d={`M${x} ${y}v-14a4 4 0 0 1 8 0v20l6-3a4 4 0 0 1 6 3v10a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10v-16a4 4 0 0 1 6 0z`} />
-      </g>
-    );
+  const terrain = <rect x="20" y="10" width="80" height="120" rx="3" fill="#d8c49a" stroke={NUIT} strokeWidth="2" />;
+  const doigt = (x, y) => (
+    <g stroke={NUIT} strokeWidth="2" fill="#faf6ea" strokeLinejoin="round">
+      <path d={`M${x} ${y}v-14a4 4 0 0 1 8 0v20l6-3a4 4 0 0 1 6 3v10a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10v-16a4 4 0 0 1 6 0z`} />
+    </g>
+  );
+  // le piquet et son fanion, comme sur le terrain
+  const piquet = (x, y) => (
+    <g>
+      <path d={`M${x} ${y}v-22`} stroke={NUIT} strokeWidth="2" strokeLinecap="round" />
+      <path d={`M${x} ${y - 22}l9 5-9 5z`} fill={PASTIS} stroke={NUIT} strokeWidth="1.5" strokeLinejoin="round" />
+    </g>
+  );
+  const dessinFronde = i => {
     if (i === 0) return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<circle cx="60" cy="96" r="16" fill="none" stroke={NUIT} strokeWidth="2" strokeDasharray="4 4" />{doigt(56, 90)}</svg>;
     if (i === 1) return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<path d="M60 40v46" stroke="#6b573a" strokeWidth="2" strokeDasharray="3 5" strokeLinecap="round" /><path d="M60 62v52" stroke={NUIT} strokeWidth="3" strokeLinecap="round" /><path d="M52 106l8 10 8-10" fill="none" stroke={NUIT} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{doigt(56, 114)}</svg>;
     return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<circle cx="60" cy="44" r="9" fill="#2ba3d4" stroke={NUIT} strokeWidth="2" /><path d="M60 100V62M48 84l-4-8M72 84l4-8" stroke={NUIT} strokeWidth="2" strokeLinecap="round" opacity=".6" />{doigt(80, 118)}</svg>;
   };
-  const etapes = [
-    ["TOUCHE LE TERRAIN", "Pose le doigt sur le sable, là où tu veux."],
-    ["TIRE VERS L'ARRIÈRE", "La direction du geste donne la direction, sa longueur la force."],
-    ["RELÂCHE", "La boule part. C'est tout — à toi de jouer."],
-  ];
+  const dessinDonnee = i => {
+    // 1 — le doigt se pose, la cible apparaît juste au-dessus
+    if (i === 0) return (
+      <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}
+        <ellipse cx="60" cy="62" rx="13" ry="13" fill="none" stroke="#faf6ea" strokeWidth="2" strokeDasharray="5 4" />
+        {piquet(60, 62)}
+        <path d="M60 70v26" stroke={NUIT} strokeWidth="1.5" strokeDasharray="4 4" opacity=".7" />
+        {doigt(56, 100)}
+      </svg>
+    );
+    // 2 — la main se pose, le cercle se resserre et devient jaune
+    if (i === 1) return (
+      <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}
+        <ellipse cx="60" cy="62" rx="26" ry="34" fill="none" stroke={NUIT} strokeWidth="1.5" strokeDasharray="5 4" opacity=".45" />
+        <ellipse cx="60" cy="62" rx="14" ry="19" fill={PASTIS} fillOpacity=".45" stroke={NUIT} strokeWidth="2.4" />
+        {piquet(60, 62)}
+        {doigt(56, 100)}
+      </svg>
+    );
+    // 3 — le doigt se lève, la boule tombe dans le cercle puis roule
+    return (
+      <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}
+        <ellipse cx="60" cy="62" rx="14" ry="19" fill={PASTIS} fillOpacity=".45" stroke={NUIT} strokeWidth="2.4" />
+        <path d="M44 104q10 -46 16 -42" fill="none" stroke={NUIT} strokeWidth="1.5" strokeDasharray="3 4" opacity=".7" />
+        <circle cx="60" cy="62" r="7" fill="#2ba3d4" stroke={NUIT} strokeWidth="2" />
+        <path d="M67 48h12" stroke={NUIT} strokeWidth="2" strokeLinecap="round" opacity=".6" />
+        {doigt(76, 112)}
+      </svg>
+    );
+  };
+  const ETAPES = {
+    donnee: [
+      ["POSE LE DOIGT SOUS L'ENDROIT VISÉ", "La cible apparaît juste au-dessus. Glisse pour l'ajuster."],
+      ["NE BOUGE PLUS", "Le cercle se resserre : c'est ta précision. Il devient jaune quand ta main est posée. Si tu bouges, il repart grand."],
+      ["LÈVE LE DOIGT POUR LANCER", "Pas de force à régler : la boule tombe dans le cercle, puis roule selon la hauteur choisie."],
+    ],
+    fronde: [
+      ["TOUCHE LE TERRAIN", "Pose le doigt sur le sable, là où tu veux."],
+      ["TIRE VERS L'ARRIÈRE", "La direction du geste donne la direction, sa longueur la force."],
+      ["RELÂCHE", "La boule part. C'est tout — à toi de jouer."],
+    ],
+  };
+  const donnee = lancer !== "fronde";
+  const etapes = donnee ? ETAPES.donnee : ETAPES.fronde;
+  const dessin = donnee ? dessinDonnee : dessinFronde;
   const suivant = () => { if (etape < 2) setEtape(etape + 1); else fermer(); };
   return (
     <div style={S.voile} onClick={suivant}>
@@ -2092,7 +2250,7 @@ function Didacticiel({ fermer }) {
 // Les nouveaux arrivent par un lien, sans rien connaître : tout ce qu'il
 // faut savoir tient sur une plaque, accessible de partout par le « ? ».
 
-function PanneauAide({ fermer, revoirGeste }) {
+function PanneauAide({ fermer, revoirGeste, lancer }) {
   const S = styles;
   const section = (titre, texte) => (
     <div key={titre}>
@@ -2117,11 +2275,16 @@ function PanneauAide({ fermer, revoirGeste }) {
            cochonnet — en l'air, elle passe par-dessus les autres. Tirer : elle vole
            jusqu'à son point de chute et frappe sec — c'est comme ça qu'on fait un
            carreau.`)}
-        {section("Le geste",
-          `Touche le terrain et tire vers l'arrière : la flèche donne la direction,
-           la longueur du geste donne la force — elle ne s'affiche pas, ça se juge à
-           l'œil, comme au vrai jeu. Vingt secondes par lancer, après quoi la boule
-           part toute seule.`)}
+        {lancer !== "fronde"
+          ? section("Le geste",
+            `Pose le doigt un peu sous l'endroit où tu veux que la boule tombe : la cible
+             se pose juste au-dessus. Glisse pour l'ajuster, puis ne bouge plus — le cercle
+             se resserre, c'est ta précision. Lève le doigt : la boule part. Pas de force à
+             régler, c'est la hauteur du coup qui décide du roulé.`)
+          : section("Le geste",
+            `Touche le terrain et tire vers l'arrière : la flèche donne la direction,
+             la longueur du geste donne la force — elle ne s'affiche pas, ça se juge à
+             l'œil.`)}
         {section("Boule morte",
           `Une boule qui touche une ligne — au fond comme sur les côtés — est morte :
            elle finit sa course hors du terrain et ne compte plus.`)}
@@ -2634,10 +2797,19 @@ export default function Petanque() {
     if (myTurn && ecouleMs > TEMPS_LANCER * 1000) {
       autoLancerRef.current = marque;
       setNotice("Temps écoulé — la boule part toute seule !");
-      throwBoule(meId, hasardA, hasardP, "point", true);
+      // À la donnée, une cible posée est une intention : la boule part
+      // AVEC LA VISÉE DE CET INSTANT — la cible du moment, et la
+      // concentration du moment (doigt posé et immobile : la valeur de s
+      // à cet instant ; doigt levé ou en mouvement : 1,7). Sans cible
+      // posée, rien ne change : on lance au hasard, comme avant.
+      const donnee = lancerDuChrono(lancer, viseeRef.current, coupDuTour());
+      if (donnee) throwBoule(meId, angle, power, mode, true, donnee);
+      else throwBoule(meId, hasardA, hasardP, "point", true);
     } else if (!myTurn && ecouleMs > (TEMPS_LANCER + 4) * 1000) {
       autoLancerRef.current = marque;
       setNotice(`Temps écoulé pour ${lui?.name ?? "…"} — lancer automatique !`);
+      // Cet appareil-ci ne connaît pas la visée de l'absent — elle n'a
+      // jamais quitté le sien. Il lance au hasard, comme avant.
       throwBoule(turnId, hasardA, hasardP, "point", true);
     }
   });
@@ -2659,8 +2831,10 @@ export default function Petanque() {
         botRef.current = ""; // rien joué : on retentera au prochain battement d'horloge
         return;
       }
-      const coup = coupDuBot(g, terrainDe(g), lui); // il essaie ses lancers dans sa tête
-      throwBoule(turnId, coup.angle, coup.power, coup.mode);
+      // Il essaie ses lancers dans sa tête, puis lance à la donnée — quel
+      // que soit le réglage de l'appareil qui l'héberge.
+      const coup = coupDuBot(g, terrainDe(g), lui);
+      throwBoule(turnId, angle, power, mode, false, coup);
     }, 1200);
   });
 
@@ -3004,8 +3178,8 @@ export default function Petanque() {
       // tout est déterministe : les autres appareils rejouent le corps reçu,
       // sans rien savoir ni de la cible ni de la concentration.
       genre = !st.mene.cochonnet ? "coch" : donnee.coup;
-      const chute = tirerChute(Ts, donnee.cible, genre, donnee.s);
-      thrown = corpsDonnee(Ts, genre, chute, genre === "coch" ? { pid } : { team: lanceur.team, pid });
+      thrown = lancerDonnee(Ts, genre, donnee.cible, donnee.s,
+                            genre === "coch" ? { pid } : { team: lanceur.team, pid });
     } else {
       const echelle = Ts.angleMax / 25; // le bruit angulaire suit l'ouverture du terrain
       const noise = (Math.random() - 0.5) * 3 * (powerV / 100) * echelle;
@@ -3252,16 +3426,7 @@ export default function Petanque() {
     };
   };
 
-  // L'état du cercle, et la concentration qui va avec. Doigt qui bouge (ou
-  // moins de 0,15 s d'immobilité) : grand cercle, s = 1,7. Ensuite la
-  // concentration commande, et à moins de 0,75 la main est posée.
-  const etatDeVisee = () => {
-    const V = viseeRef.current;
-    if (!(V.drag && V.cible && V.ht > 0.15)) return { etat: "libre", s: 1.7 };
-    const s = concentration(V.ht);
-    const etat = V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble");
-    return { etat, s };
-  };
+  const etatDeVisee = () => etatVisee(viseeRef.current);
 
   // La ligne d'aide, qui suit l'état du geste.
   const aideDuGeste = () => {
@@ -3465,7 +3630,7 @@ export default function Petanque() {
     return (
       <div style={S.page}>
         <style>{CSS_BASE}</style>
-        {aide && <PanneauAide fermer={() => setAide(false)} />}
+        {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} />}
         <div style={S.enseigne}>
           <h1 style={S.titre}>PÉTANQUE&nbsp;!</h1>
           <div style={S.accroche}>JUSQU'À 9 JOUEURS</div>
@@ -3510,7 +3675,7 @@ export default function Petanque() {
     return (
       <div style={S.page}>
         <style>{CSS_BASE}</style>
-        {aide && <PanneauAide fermer={() => setAide(false)} />}
+        {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} />}
         <div style={S.enseigne}>
           <h1 style={S.titrePetit}>PARTIE {code}</h1>
           <div style={S.accroche}>{game.players.length}/9 JOUEURS · CHACUN CHOISIT SON ÉQUIPE</div>
@@ -3891,8 +4056,8 @@ export default function Petanque() {
   return (
     <div style={{ ...S.pageGame, background: CH.fond }}>
       <style>{CSS_BASE}{CSS_IVRESSE}</style>
-      {aide && <PanneauAide fermer={() => setAide(false)} revoirGeste={() => { setAide(false); setTuto(true); }} />}
-      {tuto && !aide && <Didacticiel fermer={fermerTuto} />}
+      {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} revoirGeste={() => { setAide(false); setTuto(true); }} />}
+      {tuto && !aide && <Didacticiel fermer={fermerTuto} lancer={lancer} />}
       {options && (
         <div style={S.voile} onClick={e => e.target === e.currentTarget && setOptions(false)}>
           <div style={{ ...S.plaquePopin, alignItems: "stretch", textAlign: "left", gap: 10 }}>
