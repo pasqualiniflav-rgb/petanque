@@ -6,8 +6,8 @@
 // uniformément dans son ellipse.
 //   npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
 import { TERRAINS, stepPhysics, corpsDonnee, volDonnee, dispersion,
-         concentration, tirerChute, pxParMetre } from "../App.jsx";
-const R = 11;
+         concentration, tirerChute, pxParMetre, departDe } from "../App.jsx";
+const R = 0.045 * 275;   // le rayon du prototype
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
 
@@ -49,7 +49,7 @@ console.log("\n=== Le vol, contre la table de calibrage du prototype ===");
 }
 
 for (const [cle, T] of Object.entries(TERRAINS)) {
-  const pm = pxParMetre(T), utile = T.L - 30;
+  const pm = pxParMetre(T), utile = departDe(T).y;
   // Ce que le seuil d'arrêt retranche au roulé : la boule s'arrête dès que
   // sa vitesse passe sous stopSeuil, et la queue de la suite géométrique
   // est perdue. C'est une perte en PIXELS, pas en pourcentage — d'où la
@@ -63,7 +63,7 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   for (const coup of ["roulette", "demi", "plombee"]) for (const D of [1, 2, 3, 4, 6, 8, 10]) {
     const airAttendu = D * pm;
     if (airAttendu > utile) { horsTerrain.push(`${coup} à ${D} m (chute à ${airAttendu.toFixed(0)} px)`); continue; }
-    const dep = { x: T.W / 2, y: utile };
+    const dep = departDe(T);
     const cible = { x: dep.x, y: dep.y - airAttendu };      // droit devant, sans dispersion
     const corps = corpsDonnee(T, coup, cible, { team: "A" });
     const r = rejouer(T, corps);
@@ -86,17 +86,17 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   // la boule tirée atterrit pile sur le centre de la cible, le vecteur de
   // séparation est nul et le moteur ne pousse que par décollement. Le prix
   // est une chute courte d'un sous-pas ; le gain, une frappe plein fer.
-  const dist = cle === "classique" ? 300 : 1600;
+  const dist = 7.5 * 275;   // 7,5 m, la situation de référence du lot 6
   {
     let pireChute = 0, moindreChasse = 1e9, oùChasse = 0, unPas = 0;
-    const pasBalayage = cle === "classique" ? 3 : 17;
-    for (let D = 60; D <= T.L - 60; D += pasBalayage) {
-      const cible = { x: T.W / 2, y: T.L - 30 - D };
+    const pasBalayage = 25;
+    for (let D = 300; D <= departDe(T).y - 300; D += pasBalayage) {
+      const cible = { x: T.W / 2, y: departDe(T).y - D };
       const seul = corpsDonnee(T, "tir", cible, {});
       pireChute = Math.max(pireChute, Math.hypot(rejouer(T, seul).chute.x - cible.x, rejouer(T, corpsDonnee(T, "tir", cible, {})).chute.y - cible.y));
       unPas = Math.max(unPas, (D / Math.ceil(D / T.vTir)) / T.subSteps);
       for (const dx of [0, 1.7, 9, -11]) {   // plein centre, de biais, en pleine face
-        const c0 = { x: T.W / 2 + dx, y: T.L - 30 - D };
+        const c0 = { x: T.W / 2 + dx, y: departDe(T).y - D };
         const bl = { ...c0, r: R, mass: 1, vx: 0, vy: 0, kind: "boule", team: "B" };
         const t = corpsDonnee(T, "tir", c0, { team: "A" });
         const bs = [bl, t]; let k = 0;
@@ -111,14 +111,14 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
 
   // --- Le cochonnet : trajectoire de demi-portée, roulé vif -----------
   {
-    const D = cle === "classique" ? 4 : 3;
+    const D = 6;   // une distance de la table de calibrage
     const air = D * pm, cible = { x: T.W / 2, y: utile - air };
     const c = corpsDonnee(T, "coch", cible, {});
     const r = rejouer(T, c);
     const attImages = Math.round(volDonnee("demi", D).duree * 60);
     const attRoule = CALIB.demi[D][1] * pm * T.cochVif;
     const roule = Math.hypot(r.arret.x - r.chute.x, r.arret.y - r.chute.y);
-    verif(c.r === 6 && c.mass === 0.35 && c.kind === "coch", `cochonnet : rayon ${c.r}, masse ${c.mass}, genre ${c.kind}`);
+    verif(Math.abs(c.r - 0.02 * 275) < 1e-9 && c.mass === 0.35 && c.kind === "coch", `cochonnet : rayon ${c.r}, masse ${c.mass}, genre ${c.kind}`);
     verif(Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y) <= 1, `cochonnet à ${D} m : chute à ${Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y).toFixed(3)} px de la visée`);
     verif(Math.abs(r.chute.images - attImages) === 0, `cochonnet à ${D} m : ${r.chute.images} images de vol, celles de la demi-portée (${attImages})`);
     verif(Math.abs(roule - attRoule) <= 0.05 * attRoule + perte, `cochonnet à ${D} m : roulé ${roule.toFixed(0)} px contre ${attRoule.toFixed(0)} px (demi-portée × cochVif ${T.cochVif})`);
@@ -132,15 +132,15 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
       const d2 = Math.hypot(rr.arret.x - T.W / 2, rr.arret.y - utile);
       if (d2 >= T.cochMin) { court = court === null ? d2 : Math.min(court, d2); loin = loin === null ? d2 : Math.max(loin, d2); }
     }
-    const haut = Math.min(utile * 0.86, T.cochMin * 1.5);
+    const haut = T.cochMax;
     verif(court !== null && court <= T.cochMin + 40 && loin >= haut,
       `cochonnet : la donnée couvre ${court === null ? "rien" : court.toFixed(0) + " à " + loin.toFixed(0)} px du cercle, soit la zone légale [${T.cochMin}, ${haut.toFixed(0)}]`);
   }
 
   // --- Déterminisme : deux simulations du même corps, au bit près -----
   const faire = () => {
-    const c = corpsDonnee(T, "demi", { x: T.W / 2 + 40, y: T.L - 30 - dist }, { team: "A" });
-    const autre = { x: T.W / 2, y: T.L - 30 - dist * 0.8, r: R, mass: 1, vx: 0, vy: 0, kind: "boule", team: "B" };
+    const c = corpsDonnee(T, "demi", { x: T.W / 2 + 40, y: departDe(T).y - dist }, { team: "A" });
+    const autre = { x: T.W / 2, y: departDe(T).y - dist * 0.8, r: R, mass: 1, vx: 0, vy: 0, kind: "boule", team: "B" };
     const bs = [autre, c]; let k = 0;
     while (stepPhysics(bs, T) && k++ < 2000) {}
     return bs.map(b => [b.x, b.y, b.vx, b.vy, b.air, b.mu, b.dead].join(":")).join("|");
@@ -152,7 +152,7 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   // loi en √u, pas au générateur, et un banc qui vacille ne prouve rien.
   let graine = 7;
   const rnd = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
-  const cibleD = { x: T.W / 2, y: T.L - 30 - dist };
+  const cibleD = { x: T.W / 2, y: departDe(T).y - dist };
   const Ddisp = dist, s = 0.55;
   const { lat, prof } = dispersion(T, Ddisp, "demi", s);
   let dehors = 0, sx = 0, sy = 0, pireRayon = 0;

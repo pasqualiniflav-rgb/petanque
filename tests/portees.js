@@ -1,11 +1,12 @@
 // Banc numérique des portées : compare l'ancien modèle (la boule roule dès
 // le rond) au modèle actuel (elle vole une part de sa portée, puis roule)
-// sur les deux terrains, et vérifie que la simulation est déterministe.
+// sur la place, et vérifie que la simulation est déterministe.
 //   npx esbuild tests/portees.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/portees.cjs && node /tmp/portees.cjs
-import { TERRAINS, stepPhysics, corpsLance } from "../App.jsx";
+import { TERRAINS, stepPhysics, corpsLance , departDe as depart } from "../App.jsx";
 
-const R_BOULE = 11, R_COCH = 6;
-const depart = T => ({ x: T.W / 2, y: T.L - 30 });
+// rayons du prototype, à 275 px/m
+const R_BOULE = 0.045 * 275, R_COCH = 0.02 * 275;
+
 
 function simuler(T, corps) {
   const bodies = [corps];

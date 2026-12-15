@@ -1,15 +1,16 @@
 // Règle d'or du tir : à force égale, un tir porte à la même distance
 // qu'un pointé (écart ≤ 5 % aux forces 25/50/75/100, deux terrains).
-// Et une boule de tir qui ne frappe rien glisse puis roule après la chute
-// (~60-90 px en classique, ~150-220 px en long).
+// Et une boule de tir qui ne frappe rien glisse puis roule après la chute.
+// Sur la place, la glisse vaut vTir × amorti × mu/(1−mu) ≈ 276 px : elle a
+// grandi avec vTir, qui a grandi avec le terrain (lot 6).
 //   npx esbuild tests/tir.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/tir.cjs && node /tmp/tir.cjs
-import { TERRAINS, stepPhysics, corpsLance } from "../App.jsx";
+import { TERRAINS, stepPhysics, corpsLance , departDe } from "../App.jsx";
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
-const portee = (T, genre, p) => { const c = corpsLance(T, genre, p, 0, {}); const b = [c]; let n = 0; while (stepPhysics(b, T) && n++ < 1200) {} return { d: Math.hypot(c.x - T.W / 2, c.y - (T.L - 30)), dead: !!c.dead, air: c.air0 }; };
+const portee = (T, genre, p) => { const c = corpsLance(T, genre, p, 0, {}); const b = [c]; let n = 0; while (stepPhysics(b, T) && n++ < 1200) {} return { d: Math.hypot(c.x - departDe(T).x, c.y - departDe(T).y), dead: !!c.dead, air: c.air0 }; };
 for (const [cle, T] of Object.entries(TERRAINS)) {
   console.log(`\n=== ${T.nom} ===\n  force   pointé     tir    écart   glisse après la chute`);
-  const [gmin, gmax] = cle === "classique" ? [60, 90] : [150, 220];
+  const [gmin, gmax] = [240, 310];
   for (const p of [25, 50, 75, 100]) {
     const a = portee(T, "point", p), b = portee(T, "tir", p);
     const glisse = b.d - T.airTir(p);

@@ -5,7 +5,7 @@
 // lance quand le temps est écoulé : la visée de l'instant si une cible est
 // posée, le hasard d'avant sinon.
 import { cleDuTour, nextToPlay, lancerDuChrono, etatVisee, concentration,
-         lancerDonnee, dispersion, pxParMetre, TERRAINS } from "../App.jsx";
+         lancerDonnee, dispersion, pxParMetre, TERRAINS, departDe } from "../App.jsx";
 
 let ko = 0;
 const ok = (b, m) => { console.log((b ? "  ✓ " : "  ✗ ") + m); if (!b) ko++; };
@@ -83,8 +83,8 @@ console.log("=== L'horloge du tour ===");
 // --- Le chronomètre, à la donnée ------------------------------------
 console.log("\nTemps écoulé : ce que le chronomètre lance");
 {
-  const T = TERRAINS.classique;
-  const cible = { x: 190, y: 240 };
+  const T = TERRAINS.place;
+  const cible = { x: TERRAINS.place.W / 2 + 60, y: departDe(TERRAINS.place).y - 7.5 * 275 };
 
   // 1. Sans cible posée, rien ne change : on rend null, l'appelant lance
   //    au hasard exactement comme avant.
@@ -118,8 +118,8 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   //    attendue : 2 000 tirages, tous dans l'ellipse de cette concentration.
   for (const ht of [1.3, 3.5]) {
     const c = lancerDuChrono("donnee", { cible, drag: true, ht }, "demi");
-    const { lat, prof } = dispersion(T, Math.hypot(cible.x - T.W / 2, cible.y - (T.L - 30)), "demi", c.s);
-    const DEP = { x: T.W / 2, y: T.L - 30 };
+    const { lat, prof } = dispersion(T, Math.hypot(cible.x - departDe(T).x, cible.y - departDe(T).y), "demi", c.s);
+    const DEP = departDe(T);
     const dx = cible.x - DEP.x, dy = cible.y - DEP.y, D = Math.hypot(dx, dy);
     const ux = dx / D, uy = dy / D;
     let graine = 7, dehors = 0, pireEcart = 0;

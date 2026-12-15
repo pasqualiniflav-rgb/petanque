@@ -6,14 +6,14 @@
 // Il tourne en ~1 à 2 minutes : les 200 mènes par niveau et par terrain
 // rejouent toute la physique.
 import { doitJouerPourLeBot, meneurDe, coupDuBot, simulerDonnee, tirerChute,
-         TERRAINS, COUPS_DONNEE } from "../App.jsx";
+         TERRAINS, COUPS_DONNEE, departDe } from "../App.jsx";
 
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
 
 const partie = (players, left) => ({
-  phase: "playing", players, scores: {}, drinks: {}, terrain: "classique",
-  mene: { num: 1, firstTeam: "A", cochonnet: { x: 170, y: 200 }, boules: [], left },
+  phase: "playing", players, scores: {}, drinks: {}, terrain: "place",
+  mene: { num: 1, firstTeam: "A", cochonnet: { x: TERRAINS.place.W / 2, y: departDe(TERRAINS.place).y - 8 * 275 }, boules: [], left },
 });
 const H = { id: "h", name: "Hôte", team: "A" }, I = { id: "i", name: "Invité", team: "B" };
 const BOT = { id: "b", name: "Marius", team: "C", bot: true, niveau: "pointeur" };
@@ -49,7 +49,7 @@ verif(!doitJouerPourLeBot(st, "h", 0) && !doitJouerPourLeBot(st, "i", 9000), "pe
 
 console.log("Le cerveau accepte un joueur remplacé, et rend un coup à la donnée");
 {
-  const c = coupDuBot(partie([H, IR, BOT], { h: 0, i: 1, b: 0 }), TERRAINS.classique, IR);
+  const c = coupDuBot(partie([H, IR, BOT], { h: 0, i: 1, b: 0 }), TERRAINS.place, IR);
   verif(!!COUPS_DONNEE[c.coup] && Number.isFinite(c.cible.x) && Number.isFinite(c.cible.y) && c.s === 1.5,
     `coup valide : ${COUPS_DONNEE[c.coup].nom} vers (${c.cible.x.toFixed(0)}, ${c.cible.y.toFixed(0)}), concentration ${c.s}`);
 }
@@ -74,10 +74,10 @@ function uneMene(T, niveau, rnd) {
   const joueur = { id: "b", name: "Bot", team: "A", bot: true, niveau };
   const st = {
     phase: "playing", players: [joueur], scores: {}, drinks: {},
-    terrain: T.camera ? "long" : "classique",
+    terrain: "place",
     mene: { num: 1, firstTeam: "A", cochonnet: null, boules: [], left: { b: 3 } },
   };
-  const DEP = { x: T.W / 2, y: T.L - 30 };
+  const DEP = departDe(T);
   // l'ouverture : comme en partie, un cochonnet trop court se relance
   for (let essai = 0; essai < 4; essai++) {
     jouerUnCoup(st, T, joueur, rnd);
@@ -104,7 +104,7 @@ function uneMene(T, niveau, rnd) {
 const MENES = 200;
 for (const [cle, T] of Object.entries(TERRAINS)) {
   console.log(`\n=== ${T.nom} : ${MENES} mènes par niveau ===`);
-  const ech = T.L / 520;   // un grand terrain, de grandes distances
+  const ech = T.L / 4125;  // la place fait 4 125 px de long
   const res = {};
   for (const niveau of NIVEAUX) {
     let graine = 12345;
@@ -129,12 +129,12 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
 // --- Le bot ne fige pas l'appareil -----------------------------------
 console.log("\n=== Temps de réflexion par coup ===");
 for (const [cle, T] of Object.entries(TERRAINS)) {
-  const coch = { x: T.W / 2 + 20, y: T.L - 30 - (T.camera ? 1800 : 300) };
+  const coch = { x: T.W / 2 + 60, y: departDe(T).y - 8 * 275 };
   for (const niveau of NIVEAUX) {
     const joueur = { id: "b", name: "Bot", team: "A", bot: true, niveau };
     const st = {
       phase: "playing", players: [joueur, { id: "x", team: "B" }], scores: {}, drinks: {},
-      terrain: cle,
+      terrain: "place",
       mene: { num: 1, firstTeam: "A", cochonnet: coch, left: { b: 2, x: 2 },
               boules: [{ x: coch.x + 30, y: coch.y + 10, team: "B" }, { x: coch.x - 40, y: coch.y - 20, team: "B" }] },
     };

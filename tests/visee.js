@@ -5,8 +5,8 @@
 //   npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
 import { TERRAINS, fenetreDessus, terrainDepuisCanvas, concentration, dispersion, pxParMetre,
          gesteFronde, corpsLance, zoneDeChute, chutePour, dimensionsVue, departDe,
-         AVANCE_VISEE } from "../App.jsx";
-import { vueDe, projeter, deprojeter, grossi } from "../vuejoueur.js";
+         COTES_DU_GESTE, normalize, TERRAIN_UNIQUE } from "../App.jsx";
+import { vueDe, projeter, deprojeter, grossi, cameraRepos, CAM_VISEE, VUE, ZOOM_VISEE } from "../vuejoueur.js";
 import { CHARTES, ORDRE_CHARTES } from "../chartes.js";
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
@@ -14,19 +14,21 @@ const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (
 // --- L'inverse de la projection, vue joueur -------------------------
 console.log("\n=== deprojeter(projeter(p)) = p ===");
 for (const [cle, T] of Object.entries(TERRAINS)) {
-  const v = vueDe(T, 390, 556, T.L - 30);
+  const v = vueDe(T, 390, 556, cameraRepos());
   let pire = 0, dehors = 0, n = 0;
-  // 1 000 points répartis sur tout le terrain visible depuis le cercle
+  // 1 000 points répartis sur le terrain, devant le cercle de lancer
+  const DEP = departDe(T);
   for (let i = 0; i < 1000; i++) {
-    const x = (i * 37) % T.W;
-    const y = (T.L - 30) - ((i * 101) % (T.L - 40));
+    const x = 20 + ((i * 37) % (T.W - 40));
+    const y = DEP.y - ((i * 101) % (DEP.y - 40)) - 20;
     const p = projeter(v, T, x, y);
-    const q = deprojeter(v, T, p.x, p.y);
     n++;
+    if (!p) { dehors++; continue; }
+    const q = deprojeter(v, T, p.x, p.y);
     if (!q) { dehors++; continue; }
     pire = Math.max(pire, Math.hypot(q.x - x, q.y - y));
   }
-  verif(dehors === 0, `${T.nom} : ${n} points, ${dehors} sans sol sous l'écran`);
+  verif(dehors === 0, `${T.nom} : ${n} points, ${dehors} hors de l'écran ou sans sol`);
   verif(pire <= 0.5, `${T.nom} : écart maximal aller-retour ${pire.toFixed(4)} px (seuil 0,5)`);
 }
 
@@ -53,7 +55,7 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
 // --- La machine du geste ---------------------------------------------
 // On rejoue le gestionnaire sans navigateur : même logique, mêmes seuils.
 console.log("\n=== La machine du geste ===");
-const CIBLE_AU_DESSUS = 84, IMMOBILE = 7, TENIR_MIN = 0.25;
+const { CIBLE_AU_DESSUS, IMMOBILE, TENIR_MIN, CONCENTRE_MIN } = COTES_DU_GESTE;
 function machine(T) {
   const DEP = { x: T.W / 2, y: T.L - 30 }, pm = pxParMetre(T);
   const V = { cible: null, drag: false, ancre: null, off: null, ht: 0 };
@@ -150,6 +152,37 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   verif(dc === 0, `${T.nom} : ${nc} gestes valides, corps lancé reproductible au bit près`);
 }
 
+// --- Une partie d'avant le lot 6 se migre ----------------------------
+// Il n'y a plus qu'un terrain. Une partie enregistrée sur l'ancien
+// classique ou l'ancien long doit se jouer sur la place, avec ses corps
+// remis à l'échelle — et aucune partie ne peut démarrer ailleurs.
+console.log("\n=== Une partie ancienne est migrée ===");
+{
+  const T = TERRAINS.place;
+  for (const [ancien, W, L] of [["classique", 340, 520], ["long", 640, 2750]]) {
+    const st = {
+      phase: "playing", terrain: ancien, players: [{ id: "a", team: "A" }, { id: "b", team: "B" }],
+      scores: {}, drinks: {},
+      mene: { num: 2, firstTeam: "A", left: { a: 1, b: 1 },
+              cochonnet: { x: W / 2, y: L * 0.3 },
+              boules: [{ x: W * 0.25, y: L * 0.4, team: "A" }, { x: W * 0.75, y: L * 0.2, team: "B" }] },
+      replay: { id: 1, startAt: 0, before: { boules: [], cochonnet: { x: W / 2, y: L * 0.3 } },
+                thrown: { x: 1, y: 2 } },
+    };
+    const m = normalize(JSON.parse(JSON.stringify(st)));
+    verif(m.terrain === TERRAIN_UNIQUE, `${ancien} → ${m.terrain}`);
+    const c = m.mene.cochonnet;
+    verif(Math.abs(c.x / T.W - 0.5) < 1e-9 && Math.abs(c.y / T.L - 0.3) < 1e-9,
+      `${ancien} : le cochonnet garde sa place en proportion (${c.x.toFixed(0)}, ${c.y.toFixed(0)}) sur ${T.W} × ${T.L}`);
+    verif(m.mene.boules.every(b => b.x > 0 && b.x < T.W && b.y > 0 && b.y < T.L),
+      `${ancien} : les boules tombent dans le nouveau terrain`);
+    verif(m.replay === null, `${ancien} : le corps annoncé est abandonné (il n'a plus de sens à cette échelle)`);
+  }
+  // une partie neuve démarre déjà sur la place
+  const neuve = normalize({ phase: "lobby", players: [], scores: {}, drinks: {}, terrain: TERRAIN_UNIQUE });
+  verif(neuve.terrain === TERRAIN_UNIQUE, `une partie neuve démarre sur « ${TERRAINS[neuve.terrain].nom} »`);
+}
+
 // --- La zone de chute tombe dans la fenêtre de visée -----------------
 // La caméra de visée du grand terrain se cale sur la ZONE DE CHUTE du coup
 // choisi — l'endroit où la boule doit tomber pour s'arrêter au cochonnet —
@@ -167,8 +200,8 @@ console.log("\n=== La zone de chute est dans la fenêtre de visée ===");
     // « contain », c'est elle qui convertit les 84 px CSS
     const kAff = Math.min(390 / VW, 844 / VH);
     const haut = CIBLE_AU_DESSUS / kAff;
-    console.log(`\n  ${T.nom} — zone légale du cochonnet : ${T.cochMin} à ${Math.round(utile * 0.86)} px`);
-    for (const coch of [T.cochMin, Math.round(utile * 0.86)]) {
+    console.log(`\n  ${T.nom} — zone légale du cochonnet : ${T.cochMin} à ${T.cochMax} px`);
+    for (const coch of [T.cochMin, T.cochMax]) {
       const mene = { cochonnet: { x: DEP.x, y: DEP.y - coch }, boules: [] };
       for (const coup of ["roulette", "demi", "plombee"]) {
         const chute = chutePour(T, coup, coch);
@@ -202,7 +235,7 @@ console.log("\n=== La zone de chute est dans la fenêtre de visée ===");
 // --- Changer de coup déplace la zone de chute -------------------------
 console.log("\n=== Chaque coup regarde ailleurs ===");
 {
-  const T = TERRAINS.long, DEP = departDe(T);
+  const T = TERRAINS.place, DEP = departDe(T);
   const mene = { cochonnet: { x: DEP.x, y: DEP.y - 2475 }, boules: [] };
   const z = {};
   for (const coup of ["roulette", "demi", "plombee"]) z[coup] = zoneDeChute(T, mene, coup);
@@ -214,35 +247,41 @@ console.log("\n=== Chaque coup regarde ailleurs ===");
   verif(2475 - d("plombee") < 300, `la plombée regarde juste devant le cochonnet (${2475 - d("plombee")} px avant)`);
 }
 
-// --- Ce qui reste propre au grand terrain, et ce qui ne l'est pas -----
-// Le lot 5 allonge la focale et grossit les lointains SUR LE GRAND TERRAIN
-// SEUL : ce banc fige les deux valeurs du classique, pour que personne ne
-// les étende par mégarde. L'avance de caméra, elle, est un réglage du
-// GESTE et vaut pour les deux terrains — on le fige aussi.
-console.log("\n=== Terrain classique : ce qui ne bouge pas ===");
+// --- Les valeurs du prototype, relues une à une ----------------------
+// Le lot 6 reprend le prototype à l'identique : ce banc relit chaque cote
+// du geste et de la caméra contre le source de maquette-lancer-donnee.html.
+console.log("\n=== Les valeurs du prototype ===");
 {
-  const T = TERRAINS.classique;
-  const v = vueDe(T, 340, 556, T.L - 30);
-  verif(Math.abs(v.f - 0.14 * T.L) < 1e-12, `focale du classique : ${v.f.toFixed(2)} px (0,14 × L, comme avant)`);
-  let pire = 0;
-  for (let i = 0; i < 200; i++) pire = Math.max(pire, Math.abs(grossi(v, T, (i * 13) % T.L) - 1));
-  verif(pire === 0, `aucun grossissement des lointains sur le classique (écart maximal ${pire})`);
-  const L = TERRAINS.long, vl = vueDe(L, 340, 556, L.L - 30);
-  verif(Math.abs(vl.f - 0.22 * L.L) < 1e-12, `focale du grand terrain : ${vl.f.toFixed(0)} px (0,22 × L)`);
-  const gFond = grossi(vl, L, 0);            // le fond du grand terrain
-  const gPied = grossi(vl, L, L.L - 30);     // au pied du joueur
-  verif(Math.abs(gPied - 1) < 1e-12 && gFond > 2 && gFond < 2.2,
-    `grand terrain : ×${gPied.toFixed(2)} au pied, ×${gFond.toFixed(2)} au fond (le prototype : ×2,15)`);
-  // L'avance de caméra : UNE seule valeur, pour les deux terrains.
-  verif(AVANCE_VISEE === 0.8, `avance de caméra pendant la concentration : ${AVANCE_VISEE} du chemin vers la cible`);
-  for (const [cle, Tt] of Object.entries(TERRAINS)) {
-    const DEP = departDe(Tt);
-    const cible = { x: DEP.x, y: DEP.y - (Tt.L - 30) * 0.86 };
-    const camY = DEP.y - (DEP.y - cible.y) * AVANCE_VISEE;
-    const reste = (DEP.y - camY) / (DEP.y - cible.y);
-    verif(Math.abs(reste - 0.8) < 1e-12,
-      `${Tt.nom} : la caméra avance de ${(reste * 100).toFixed(0)} % du chemin (camY ${camY.toFixed(0)}, cible ${cible.y.toFixed(0)})`);
-  }
+  verif(CAM_VISEE.p[0] === 0.36 && CAM_VISEE.p[1] === 3.8 && CAM_VISEE.p[2] === -3.4,
+    `caméra de visée en (${CAM_VISEE.p.join(" ; ")}) m`);
+  verif(CAM_VISEE.t[0] === 0.01 && CAM_VISEE.t[1] === 0 && CAM_VISEE.t[2] === 8.3,
+    `elle regarde (${CAM_VISEE.t.join(" ; ")}) m`);
+  verif(VUE.w === 1.65 && VUE.h === 1.0 && VUE.cy === 0.46,
+    `focale = min(largeur × ${VUE.w} ; hauteur × ${VUE.h}), centre optique à ${VUE.cy * 100} % de la hauteur`);
+  verif(ZOOM_VISEE === 1.45, `la focale zoome ×${ZOOM_VISEE} pendant la concentration`);
+  verif(CIBLE_AU_DESSUS === 84, `la cible se pose ${CIBLE_AU_DESSUS} px au-dessus du doigt`);
+  verif(IMMOBILE === 7, `immobile = à moins de ${IMMOBILE} px`);
+  verif(TENIR_MIN === 0.25, `lancer si le doigt est resté immobile ${TENIR_MIN} s`);
+  verif(CONCENTRE_MIN === 0.15, `concentration au-delà de ${CONCENTRE_MIN} s`);
+  // le grossissement des lointains : 1 + 1,15 × clamp((z − 2,5)/8 ; 0 ; 1)
+  verif(grossi(2.5) === 1 && grossi(0) === 1, `×${grossi(2.5)} jusqu'à 2,5 m`);
+  verif(Math.abs(grossi(10.5) - 2.15) < 1e-12 && Math.abs(grossi(30) - 2.15) < 1e-12,
+    `×${grossi(10.5).toFixed(2)} à partir de 10,5 m`);
+  verif(Math.abs(grossi(6.5) - 1.575) < 1e-12, `×${grossi(6.5).toFixed(3)} à mi-chemin (6,5 m)`);
+}
+
+// --- Il n'y a plus qu'un terrain --------------------------------------
+console.log("\n=== Un seul terrain ===");
+{
+  const cles = Object.keys(TERRAINS);
+  verif(cles.length === 1 && cles[0] === "place", `un seul terrain : ${cles.join(", ")}`);
+  const T = TERRAINS.place, pm = pxParMetre(T);
+  verif(Math.abs(pm - 275) < 1e-9, `${pm} pixels par mètre`);
+  verif(Math.abs(T.W / pm - 4) < 1e-9, `${(T.W / pm).toFixed(2)} m de large`);
+  verif(Math.abs(T.recul / pm - 1.2) < 1e-9, `cercle de lancer à ${(T.recul / pm).toFixed(2)} m de la ligne arrière`);
+  verif(Math.abs(departDe(T).y / pm - 13.8) < 1e-9, `ligne de fond à ${(departDe(T).y / pm).toFixed(2)} m devant le cercle`);
+  verif(Math.abs(T.cochMin / pm - 6) < 1e-9 && Math.abs(T.cochMax / pm - 10) < 1e-9,
+    `cochonnet entre ${(T.cochMin / pm)} et ${(T.cochMax / pm)} m`);
 }
 
 // --- Les couleurs de la visée vivent dans les chartes ----------------

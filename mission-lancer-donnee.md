@@ -219,3 +219,87 @@ Après le lancer, le lanceur seul voit « Main posée », « Trop pressé » ou 
 - Rendre le point visé plus discret : piste notée, rien à faire pour l'instant.
 - Retirer la fronde : mission suivante, après comparaison en vraie partie.
 - Nouveaux sons ou vibrations.
+
+## Lot 6 : le prototype, à l'identique
+
+Ajouté le 15 décembre 2026, après le premier essai au téléphone. Le lancer y a été jugé injouable : la visée saute, le cercle est un grand ovale, on ne comprend pas le lien entre les pointillés et le drapeau. Le prototype, lui, avait plu au téléphone. Le jeu en a repris les règles mais pas l'image.
+
+Décision de Flavio : **le jeu reprend le prototype à l'identique.** Pas d'adaptation, pas de compromis. La référence est `maquette-lancer-donnee.html#donnee2`. Toutes les valeurs se lisent dans son source.
+
+Ce qui reste au jeu : son interface autour du terrain (plaque de score, barre d'icônes, boutons des quatre coups, ligne d'aide, messages), ses figures, le multijoueur, les bots, le chrono. Tout le reste, de la visée jusqu'à l'arrêt de la boule, suit le prototype.
+
+### 1. Le terrain du prototype, terrain unique
+
+- Le terrain classique et le terrain long sont remplacés par un seul terrain, aux dimensions du prototype : 4 m de large ; le cercle de lancer à 1,2 m de la ligne arrière ; la ligne de fond à 13,8 m devant le cercle (`TER` dans le source).
+- Échelle : 275 px par mètre. Boule de 0,045 m de rayon, cochonnet de 0,02 m (`PH.R` dans le source).
+- Le cochonnet se lance entre 6 et 10 m du cercle.
+- Plus de choix de terrain pour l'hôte. Une partie enregistrée sur l'un des anciens terrains passe sur celui-ci à la lecture.
+- La dispersion reprend la formule du prototype en mètres : latéral = (0,06 + 0,018 × D) × s ; profondeur = latéral × facteur du coup (facteurs du prototype).
+- Le moteur du lot 1 (vol, atterrissage, roulé) est gardé : il reproduit déjà la physique du prototype. Le recalibrer sur ce terrain.
+- La fronde, encore en réglage, doit seulement rester jouable sur ce terrain : portées qui couvrent le terrain, sans calibrage fin.
+- Les bots cherchent sur ce terrain ; leurs niveaux doivent rester distincts.
+
+### 2. La vue de visée du prototype, par défaut pour tous
+
+- La vue joueur devient la vue par défaut ; la vue du dessus reste en réglage.
+- Une vraie perspective, avec les valeurs du prototype, le cercle de lancer pour origine : caméra en (0,36 ; 3,8 ; −3,4) m, qui regarde le point (0,01 ; 0 ; 8,3) m (`CAM_VISEE`) ; focale = min(largeur × 1,65 ; hauteur × 1,0) ; centre optique à 46 % de la hauteur (`VUE`).
+- Pendant la concentration (doigt immobile depuis plus de 0,15 s), la caméra garde sa place, se tourne vers la cible et la focale zoome ×1,45, lissé au rythme du prototype (3 par seconde). `AVANCE_VISEE` disparaît.
+- Les lointains sont grossis comme dans le prototype : facteur 1 + 1,15 × clamp((z − 2,5) / 8 ; 0 ; 1), z étant la profondeur caméra en mètres (`grossi`). Il s'applique aux boules, au cochonnet, à la cible et au cercle. Rayon minimal à l'écran : 3,2 px pour une boule, 2,6 px pour le cochonnet, qui garde un halo crème quand il est loin.
+- Le décor du terrain suit le prototype : sable, petits cailloux, lignes blanches, cercle de lancer, ombres des boules, traces de chute et sillons.
+- Les figures du jeu se placent dans cette caméra, de dos, comme le joueur du prototype.
+
+### 3. Le geste et le dessin du prototype, sans retouche
+
+- Les règles du prototype, telles quelles : cible 84 px au-dessus du doigt ; ajustement en relatif au toucher suivant ; immobile à moins de 7 px ; concentration au-delà de 0,15 s ; lancer si le doigt est resté immobile au moins 0,25 s ; conversion du doigt dans la vue de visée au repos.
+- Le dessin du prototype, tel quel : anneau pointillé crème de la cible, piquet et fanion jaune pastis, cercle de précision dans ses quatre états et leurs couleurs.
+- **Seul écart avec le prototype, décidé par Flavio le 15 décembre au soir : pas de fil pointillé entre la cible et le doigt.** Le prototype en dessine un pendant le réglage ; le jeu ne le dessine pas.
+- Ne rien ajouter au prototype de son propre chef. Si une règle semble mauvaise au pouce, la signaler sans la changer.
+
+### 4. Le vol et l'arrivée du prototype
+
+- Pendant le vol, la caméra suit la boule comme dans le prototype (2,9 m derrière elle et 0,3 m sur le côté, à 1,75 m + 0,55 × la hauteur de la boule, jamais sous 1,4 m, en regardant 2,4 m devant elle ; lissage 3,4 par seconde), puis revient en vue de visée.
+- Poussière à l'atterrissage, secousse légère sur une plombée, comme dans le prototype.
+
+### 5. Le chrono
+
+Le prototype n'en a pas ; le jeu en garde un : 30 s par lancer avec la Donnée, 20 s avec la fronde.
+
+### Preuves du lot 6
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le jeu ressemble au prototype | captures côte à côte, prototype `#donnee2` et jeu, même situation (cochonnet à 7,5 m, demi-portée, une boule rouge devant) : avant de toucher, cible posée, main posée, main qui tremble, boule en vol. Mesurer la hauteur de l'horizon, la position et la taille à l'écran du cochonnet et du cercle « main posée », la largeur du terrain à la hauteur du cochonnet : écart d'au plus 10 % avec le prototype |
+| Le geste est celui du prototype | les valeurs du geste (84 px, 7 px, 0,15 s, 0,25 s, ×1,45) relues dans le code, une par une, contre le source du prototype |
+| La conversion du doigt est exacte | aller-retour projection sur 1 000 points |
+| Il n'y a plus qu'un terrain | aucune partie ne démarre sur un ancien terrain ; une partie ancienne est migrée |
+| La physique suit le prototype | `tests/donnee.js` recalé sur le nouveau terrain : chute à 1 px près, roulé à ±5 % plus la perte au seuil d'arrêt |
+| Les bots restent distincts | `tests/bots.js` sur le nouveau terrain : Fada < Pointeur < Fanny |
+| Rien d'autre n'a cassé | les autres bancs passent, ou sont mis à jour pour le nouveau terrain avec l'explication de chaque changement |
+
+## Lot 7 : le décor enrichi
+
+Décidé le 15 décembre 2026 au soir. Flavio a essayé au téléphone les quatre sols et décors de `maquette-sols.html` et retient le **décor enrichi**.
+
+But : la vue joueur prend le sol et le décor « Décor enrichi » de la maquette, à la place de ceux du prototype. À faire une fois le lot 6 poussé et essayé au téléphone.
+
+Référence : `maquette-sols.html`, réglage « Décor enrichi » (bouton « Sol » de la barre du haut). Le code à reprendre s'y trouve : `GRAVIERS.A`, `tuileGravier`, `solContinu`, `solEllipse`, `DECOR_F` et `collinesF` (collines, cyprès), `DECOR_R`, `dessinerDecorRiche`, `muretRiche`, et la mise en cache du fond (`FOND`, dans `render`).
+
+1. **Le sol** : le gravier A sur toute la place, pas seulement sur le terrain. C'est une tuile de 4 × 4 m peinte une fois, vue de dessus, puis posée en perspective par bandes. L'aire de jeu est un peu plus lisse, comme ratissée. Lumière : l'ombre douce d'un platane hors champ, à gauche, et une brume légère au loin. Les lignes et le cercle de lancer en pointillé crème, comme dans la maquette.
+2. **Le décor** : ciel dégradé, nuages, trois rangs de collines, champs de lavande, herbe, oliviers, cyprès ombrés, et un muret de pierres sèches au bout de la place, qui fait la transition entre le gravier et la prairie.
+3. **Rien d'autre ne bouge** : caméra, terrain, geste, cible et cercle, physique, boules, figures, interface. Les boules et le personnage aux couleurs de F viendront avec la refonte F de l'écran de jeu (planche K).
+4. La vue du dessus, encore en réglage, ne change pas.
+5. Les couleurs du sol et du décor sont rangées dans un fichier à part (par exemple `sols.js`), pas en dur dans `vuejoueur.js`.
+6. Le décor reste en cache tant que la caméra ne bouge pas.
+7. Un compteur discret, affiché seulement avec `?mesure` dans l'adresse : images par seconde et pire image sur les 2 dernières secondes.
+
+Fluidité. Mesure faite par Flavio sur iPhone 16e, avec la maquette en décor enrichi : 57 images par seconde (pire image 20 ms) pendant le zoom, 49 (26 ms) pendant le vol, 39 à 48 (29 à 37 ms) à l'arrivée. Le dessin du sol par bandes en canvas 2D ne tient donc pas l'objectif. **Poser le sol avec WebGL dès ce lot** : un plan texturé, avec la tuile de gravier répétée et ses mipmaps, dans un canvas WebGL placé sous le canvas 2D, avec la même caméra et la même projection. Le décor, l'ombre, la brume, le muret, les lignes, les boules et la visée restent dans le canvas 2D. Objectif sur iPhone : 60 images par seconde, pire image d'au plus 33 ms, au repos, pendant le zoom, pendant le vol et à l'arrivée. Ne pas baisser la qualité du gravier ou du décor sans le signaler.
+
+Correction à reprendre de la maquette (version du 15 décembre au soir) : le gravier est découpé au contour de la place vu par la caméra (`cheminSol`), et non à partir d'une ligne d'écran. Sinon, une bande de terrain sans gravier apparaît dès que la caméra tourne (arrivée, lancer en biais).
+
+### Preuves du lot 7
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le jeu ressemble à la maquette | captures 390 × 844 dans la situation de la planche K (cochonnet à 7,5 m, demi-portée), au repos, en zoom, en vol et à l'arrivée, côte à côte avec `maquette-sols.html` réglée sur « Décor enrichi » (boules et figures exceptées) |
+| Rien d'autre n'a changé | les bancs passent ; mêmes résultats de lancer qu'avant le lot |
+| Le coût est connu | tableau : images par seconde et pire image au repos, pendant le zoom et pendant le vol, dans Chrome avec le processeur ralenti ×4. La mesure sur iPhone est faite par Flavio avec `?mesure` |

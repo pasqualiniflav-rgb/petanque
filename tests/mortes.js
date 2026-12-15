@@ -9,7 +9,7 @@ let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
 const rouler = bodies => { let n = 0; while (stepPhysics(bodies, T) && n++ < 1200) {} return n; };
 let T;
-for (const cle of ["classique", "long"]) {
+for (const cle of ["place"]) {
   T = TERRAINS[cle];
   console.log(`\n=== ${T.nom} ===`);
   // sortie par le côté : angle plein, forte puissance

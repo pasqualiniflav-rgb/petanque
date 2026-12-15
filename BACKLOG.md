@@ -496,6 +496,64 @@ La boule passe tout juste le seuil : au repos elle reste un point de 7 px, c'est
 
 **Reste signalé.** Le cercle de lancer n'est toujours pas visible en vue du dessus pendant la visée, même avec la roulette : la caméra se cale sur la chute, à 2 m devant le cercle, et la demi-fenêtre fait 278 px. La proposition 4 du lot 4 (une pastille fixe en bas d'écran) n'a pas été retenue dans les arbitrages ; elle reste ouverte.
 
+## 🎪 Lot 6 — le prototype, à l'identique *(mission-lancer-donnee.md)*
+
+Le lancer avait été jugé injouable au téléphone : la visée sautait, le cercle était un grand ovale, le lien entre les pointillés et le drapeau ne se comprenait pas. Le prototype, lui, avait plu. Décision de Flavio : **le jeu reprend le prototype à l'identique**. Tout, de la visée à l'arrêt de la boule, suit `maquette-lancer-donnee.html#donnee2`.
+
+**Un seul terrain, aux cotes du prototype.** La place fait 4 m de large, le cercle de lancer est à 1,2 m de la ligne arrière, la ligne de fond à 13,8 m devant lui, à 275 px par mètre — soit 1 100 × 4 125 px. Boule de 0,045 m de rayon, cochonnet de 0,02 m. Le cochonnet se lance entre 6 et 10 m. Plus de choix de terrain pour l'hôte ; une partie enregistrée sur un ancien est migrée, corps remis à l'échelle.
+
+**Une vraie perspective.** `vuejoueur.js` est réécrit : caméra en (0,36 ; 3,8 ; −3,4) m regardant (0,01 ; 0 ; 8,3), focale = min(largeur × 1,65 ; hauteur × 1,0), centre optique à 46 % de la hauteur. Pendant la concentration la caméra garde sa place, se tourne vers la cible et la focale zoome ×1,45, lissé à 3 par seconde. Pendant le vol elle suit la boule — 2,9 m derrière, 0,3 m de côté, à 1,75 m + 0,55 × sa hauteur, jamais sous 1,4 m, en regardant 2,4 m devant — puis revient. Les lointains sont grossis de ×1 à ×2,15. Poussière à l'atterrissage, secousse sur une plombée. `AVANCE_VISEE` a disparu. La vue joueur devient la vue par défaut.
+
+**Le geste, sans retouche**, sauf le fil pointillé entre la cible et le doigt, retiré sur décision de Flavio.
+
+**Le chronomètre** passe à 30 s avec la Donnée, 20 s avec la fronde.
+
+| Ce qui doit être prouvé | Preuve | Résultat |
+|---|---|---|
+| Le jeu ressemble au prototype | captures côte à côte, même situation (cochonnet à 7,5 m, demi-portée, une boule rouge devant), mesures sur les pixels rendus | **9 repères sur 10 à moins de 5 %** — voir le tableau ci-dessous ✅ |
+| Le geste est celui du prototype | `tests/visee.js` : chaque valeur relue contre le source | caméra, cible visée, focale, zoom ×1,45, 84 px, 7 px, 0,15 s, 0,25 s, grossissement ×1 → ×2,15 ✅ |
+| La conversion du doigt est exacte | `deprojeter(projeter(p))`, 1 000 points | écart maximal **0,0000 px**, aucun point perdu ✅ |
+| Il n'y a plus qu'un terrain | `tests/visee.js` | un seul terrain, « La place » ; une partie classique ou longue est migrée, cochonnet et boules gardant leur place en proportion, le corps annoncé abandonné ✅ |
+| La physique suit le prototype | `tests/donnee.js` recalé sur la place | chute à **0,000 px** de la visée, roulé dans la tolérance (±5 % + la perte au seuil d'arrêt), durée de vol exacte à l'image près ✅ |
+| Les bots restent distincts | `tests/bots.js` sur la place, 200 mènes par niveau | Fada **33 px** < Pointeur **44 px** < Fanny **82 px** (12, 16 et 30 cm) ; 29 à 120 ms par coup ✅ |
+| Rien d'autre n'a cassé | les onze bancs | tous passent ✅ — chaque recalage est expliqué ci-dessous |
+
+### Le jeu contre le prototype, mesuré
+
+Même situation, captures `captures/proto-*.png` et `captures/jeu-*.png`, mesures sur les pixels rendus et ramenées en pixels CSS.
+
+| Repère | prototype | jeu | écart |
+|---|---|---|---|
+| Hauteur de l'horizon | 94,7 px | 90,1 px | **4,9 %** |
+| Cochonnet, x | 192,8 | 192,5 | **0,2 %** |
+| Cochonnet, y | 316,2 | 311,5 | **1,5 %** |
+| Cochonnet, largeur | 4,0 | 4,0 | **0,0 %** |
+| Cochonnet, halo | 16,5 | 16,0 | **3,0 %** |
+| Largeur du terrain à la hauteur du cochonnet | 223,5 | 223,0 | **0,2 %** |
+| Cercle « main posée », x | 194,8 | 194,0 | **0,4 %** |
+| Cercle « main posée », y | 303,2 | 300,0 | **1,1 %** |
+| Cercle « main posée », largeur | 33,0 | 33,0 | **0,0 %** |
+| Cercle « main posée », hauteur | 8,0 | 5,0 | **37,5 %** |
+
+Le seul écart au-dessus de 10 % est la hauteur du cercle : 3 pixels sur une forme qui en fait huit. Sa LARGEUR tombe au pixel près et sa position à 1 % — la géométrie est donc la même ; ce qui reste est de la rastérisation. Le prototype dessine deux pixels de rendu par pixel CSS (densité de l'écran), le jeu un seul : un liseré de 2,6 px mange une part très différente d'une ellipse haute de dix pixels. **Signalé** : dessiner le canvas à la densité de l'écran, comme le prototype — c'est aussi ce qui rend l'image plus nette au téléphone. À faire avec le lot 7, qui touche au rendu.
+
+**Une correction venue de cette mesure.** Au premier relevé, toutes les cotes en pixels sortaient 1,147 fois trop grandes (halo du cochonnet 19,5 px contre 16,5, rayon minimal des boules, épaisseurs de trait) : le canvas était dessiné en 340 × 556 puis agrandi à 390 × 650. La fenêtre de jeu épouse désormais la boîte du terrain **au pixel CSS près** (`reglerVue` remplace `reglerLargeurVue`), et les cotes du prototype valent ce qu'elles disent. C'est ce qui a fait passer le halo de 18 % d'écart à 3 %, et la largeur du cercle de 2,7 % à 0.
+
+### Ce qu'il a fallu recalibrer, et pourquoi
+
+- **`tests/portees-reference.json` regénéré.** Il figeait les portées des deux anciens terrains ; ils n'existent plus. Il fixe maintenant celles de la place. `tests/vitesse.js` le compare toujours à ±2 %.
+- **La fronde recalibrée** pour couvrir la place : de ~5,5 m à ~14,5 m de portée, jusqu'à la ligne de fond pour qu'une boule puisse encore s'y perdre (`tests/mortes.js` en dépend). Pas de calibrage fin : elle n'est plus là que pour comparer.
+- **Seize sous-pas** au lieu de douze : la boule la plus rapide avance de 11,7 px par sous-pas, sous le rayon d'une boule (12,4 px). `tests/vitesse.js` compare désormais au rayon, qui est le vrai critère, et non à un 11 px hérité.
+- **La glisse du tir** passe de 150-220 px à 240-310 px : elle vaut vTir × amorti × mu/(1−mu), et vTir a grandi avec le terrain.
+- **`tests/bots.js`, `mortes.js`, `chrono.js`, `carreau.js`, `portees.js`, `tir.js`, `donnee.js`** : les cotes en dur (`T.L − 30`, rayons 11 et 6, distances d'essai) passent par `departDe(T)` et les rayons du prototype.
+
+### Signalé, non corrigé
+
+- **Le décor du village n'est pas repris** : le jeu dessine le ciel, les collines et la place, pas les façades, les platanes ni les fanions du prototype. La mission du lot 6 énumère le décor DU TERRAIN (sable, cailloux, lignes, cercle de lancer, ombres, traces), et le lot 7 remplace sol et décor par le « Décor enrichi ». Le refaire ici serait jeté dans la foulée. **À arbitrer si l'écart gêne à l'essai.**
+- **Le canvas est dessiné à un pixel par pixel CSS**, là où le prototype en met deux (voir plus haut).
+- **La hauteur de la boule en vol est reconstruite**, pas transportée : le moteur ne porte pas de hauteur et le lot 1 interdit d'ajouter un champ à l'état partagé. On la déduit de la distance déjà parcourue, de ce qu'il reste de vol et de la vitesse — une parabole, pas la trajectoire exacte du prototype.
+- **La secousse de la plombée** se déclenche sur `atterrit < 0,6`, qui distingue nettement la plombée (0,25) de la demi-portée (2,5) et de la roulette (3,0) : le corps ne dit pas quel coup l'a lancé, et on ne lui ajoute pas de champ.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

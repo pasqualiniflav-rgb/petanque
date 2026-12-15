@@ -23,6 +23,25 @@ Puis committer `app.js` (et `App.jsx`). GitHub Pages redéploie tout seul.
   React global chargé par CDN dans `index.html`
 - Vérification rapide : `node --check app.js`
 
+## Comparer le jeu au prototype (lot 6)
+
+Le lot 6 reprend le prototype à l'identique. Pour le vérifier, on capture
+la même situation des deux côtés et on mesure les mêmes repères.
+
+```bash
+python3 banc-serveur.py 8765
+```
+
+Puis, dans le navigateur : `maquette-lancer-donnee.html#donnee2` pour le
+prototype, `banc-visee.html` pour le jeu. Les deux pages savent déposer
+leur canvas dans `captures/` (`BANC.capturer` côté jeu ; côté prototype,
+un `fetch` en PUT sur `/captures/<nom>.png`). Un onglet masqué gèle
+`requestAnimationFrame` : il faut poser le même ordonnanceur à
+MessageChannel dans la page du prototype avant de la piloter — voir la
+section « Le banc de visée » plus bas pour le détail de cette bascule.
+
+Les captures du lot 6 sont dans `captures/proto-*.png` et `captures/jeu-*.png`.
+
 ## Le banc de visée (captures et preuves d'interface)
 
 Ce qui se voit à l'écran ne se prouve pas en Node. `banc-visee.html` charge
@@ -136,7 +155,11 @@ que la dispersion tire uniformément dans son ellipse.
 npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
 ```
 
-`tests/visee.js` vérifie le geste du lancer à la donnée hors navigateur :
+`tests/visee.js` relit aussi, une par une, les valeurs du prototype
+reprises au lot 6 — caméra de visée, focale, zoom de concentration, cotes
+du geste, grossissement des lointains — et vérifie qu'il n'y a plus qu'un
+terrain et qu'une partie enregistrée sur un ancien est migrée. Il vérifie
+par ailleurs le geste du lancer à la donnée hors navigateur :
 que `deprojeter` est l'inverse exact de `projeter` (1 000 points, deux
 terrains), que la fenêtre de la vue du dessus fait un aller-retour exact,
 que la machine du geste respecte ses seuils (un tap de moins de 0,25 s pose

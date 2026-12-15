@@ -1,10 +1,10 @@
 // Banc du carreau : pour une boule cible posée devant, quelle plage de
 // force (donc de longueur de geste) permet de la déloger ? Plus la plage
 // est large, plus le tir est facile.
-import { TERRAINS, stepPhysics, corpsLance } from "../App.jsx";
+import { TERRAINS, stepPhysics, corpsLance , departDe } from "../App.jsx";
 const R_BOULE = 11;
 for (const [cle, T] of Object.entries(TERRAINS)) {
-  const DEP = { x: T.W / 2, y: T.L - 30 };
+  const DEP = departDe(T);
   for (const dist of (cle === "classique" ? [200, 300, 400] : [1000, 1600, 2200])) {
     const cible0 = { x: DEP.x, y: DEP.y - dist };
     const parForce = [];
