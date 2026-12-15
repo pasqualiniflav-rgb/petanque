@@ -17,7 +17,11 @@ import { charteDe } from "./chartes.js";
 export function vueDe(T, largeur, hauteur, camY) {
   const cam = camY == null ? T.L - 30 : camY;
   return {
-    f: 0.14 * T.L,                       // « focale » : règle l'écrasement
+    // « Focale » : règle l'écrasement. Le grand terrain en demande une plus
+    // longue — avec celle du classique, le premier mètre devant le joueur
+    // mangeait un tiers de l'écran en sable vide, et tout le jeu se tassait
+    // dans le tiers haut (lot 4). Le terrain classique garde la sienne.
+    f: (T.camera ? 0.22 : 0.14) * T.L,
     cx: largeur / 2,
     horizon: Math.round(hauteur * 0.16), // ligne d'horizon, sous la bande fixe
     bas: hauteur - Math.round(hauteur * 0.06),
@@ -78,11 +82,14 @@ function polygoneTerrain(ctx, versEcran, pts) {
   ctx.closePath();
 }
 
-export function dessinerVisee(ctx, d, charte, versEcran) {
+export function dessinerVisee(ctx, d, charte, versEcran, grossir) {
   if (!d || !d.cible) return;
   const C = charteDe(charte), D = C.donnee, cib = d.cible;
   const c = versEcran(cib.x, cib.y);
   const k = c.k == null ? 1 : c.k;
+  // `grossir` : le facteur des lointains, le même que pour les boules, pour
+  // que le cercle et les boules gardent leur rapport de taille.
+  const G = grossir || 1;
   ctx.save();
 
   // LE CERCLE DE PRÉCISION, grand axe le long du lancer. Il n'existe que le
@@ -92,7 +99,7 @@ export function dessinerVisee(ctx, d, charte, versEcran) {
     const pts = [];
     for (let i = 0; i <= 40; i++) {
       const a = (i / 40) * Math.PI * 2;
-      const sp = Math.sin(a) * d.prof, sl = Math.cos(a) * d.lat;
+      const sp = Math.sin(a) * d.prof * G, sl = Math.cos(a) * d.lat * G;
       pts.push([cib.x + d.ux * sp + d.uy * sl, cib.y + d.uy * sp - d.ux * sl]);
     }
     polygoneTerrain(ctx, versEcran, pts);
@@ -105,7 +112,7 @@ export function dessinerVisee(ctx, d, charte, versEcran) {
   const anneau = [];
   for (let i = 0; i <= 28; i++) {
     const a = (i / 28) * Math.PI * 2;
-    anneau.push([cib.x + Math.cos(a) * RAYON_CIBLE, cib.y + Math.sin(a) * RAYON_CIBLE]);
+    anneau.push([cib.x + Math.cos(a) * RAYON_CIBLE * G, cib.y + Math.sin(a) * RAYON_CIBLE * G]);
   }
   polygoneTerrain(ctx, versEcran, anneau);
   ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = D.anneau; ctx.stroke();
@@ -120,7 +127,7 @@ export function dessinerVisee(ctx, d, charte, versEcran) {
 
   // LE PIQUET ET SON FANION, dessinés en dernier : ils doivent se voir
   // au-dessus du doigt, c'est tout l'intérêt de poser la cible plus haut.
-  const h = 26 * k, l = 9 * k;
+  const h = 26 * k * G, l = 9 * k * G;
   ctx.lineWidth = 2; ctx.strokeStyle = D.piquet;
   ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y - h); ctx.stroke();
   ctx.beginPath();
@@ -131,6 +138,19 @@ export function dessinerVisee(ctx, d, charte, versEcran) {
   ctx.fillStyle = D.fanion; ctx.fill();
   ctx.lineWidth = 1.5; ctx.stroke();
   ctx.restore();
+}
+
+// LE GROSSISSEMENT DES LOINTAINS. Repris du prototype : un objet au fond du
+// terrain est dessiné jusqu'à deux fois plus gros qu'au pied du joueur, pour
+// rester lisible. Le MÊME facteur s'applique aux boules, au cochonnet et au
+// cercle de visée : leurs tailles restent donc comparables entre elles, et
+// c'est bien la perspective qu'on corrige, pas le rapport des objets.
+// Le terrain classique n'en a pas besoin et n'y touche pas.
+export function grossi(v, T, y) {
+  if (!T.camera) return 1;
+  const pm = T.L / T.metres;                       // pixels par mètre
+  const dm = Math.max(0, v.cam - y) / pm;          // profondeur, en mètres
+  return 1 + 1.15 * Math.max(0, Math.min(1, (dm - 2.5) / 8));
 }
 
 const R_BOULE_VUE = 16; // les boules sont volontairement grossies
@@ -195,7 +215,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   for (const b of tries) {
     const p = projeter(v, T, b.x, b.y);
     const coch = b.kind === "coch";
-    const r = Math.max(2.5, (coch ? R_COCH_VUE : R_BOULE_VUE) * p.k);
+    const r = Math.max(2.5, (coch ? R_COCH_VUE : R_BOULE_VUE) * p.k * grossi(v, T, b.y));
     const vol = (b.air || 0) > 0 ? Math.min(26, b.air * 0.08) : 0;
     // ombre au sol : elle reste au sol quand la boule vole
     ctx.fillStyle = "rgba(70,55,30,0.30)";
@@ -212,7 +232,8 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
 
   // --- la visée à la donnée : au lanceur seul, rien n'en part
   if (aim && aim.donnee) {
-    dessinerVisee(ctx, aim.donnee, charte, (x, y) => projeter(v, T, x, y));
+    const g = aim.donnee.cible ? grossi(v, T, aim.donnee.cible.y) : 1;
+    dessinerVisee(ctx, aim.donnee, charte, (x, y) => projeter(v, T, x, y), g);
   }
 
   // --- la figure du lanceur, de dos, dans le cercle

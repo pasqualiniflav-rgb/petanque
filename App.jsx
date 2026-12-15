@@ -212,7 +212,7 @@ export function figureParDefaut(st, joueurId, team) {
 }
 
 const terrainDe = st => TERRAINS[(st && st.terrain) || "classique"];
-const departDe = T => ({ x: T.W / 2, y: T.L - 30 });
+export const departDe = T => ({ x: T.W / 2, y: T.L - 30 });
 
 // ---------- Règles ------------------------------------------------
 
@@ -750,6 +750,44 @@ function noterCochonnet(bodies, T) {
   if (d < T.cochMin * 1.03) return -1e4 + d; // lancer nul, on recommence
   const cible = Math.min((T.L - 30) * 0.86, T.cochMin * 1.5);
   return -Math.abs(d - cible) / ech - (Math.abs(coch.x - T.W / 2) / ech) * 0.4;
+}
+
+// LA ZONE DE CHUTE d'un coup : l'endroit où la boule doit TOMBER pour
+// s'arrêter au cochonnet. C'est là que la caméra de visée du grand terrain
+// doit regarder — pas sur le cochonnet, qui n'est l'endroit où l'on pose
+// que pour la plombée. La roulette se pose près du cercle de lancer, la
+// demi-portée vers le milieu, la plombée juste devant le cochonnet, et le
+// tir sur la boule adverse qu'on veut déloger.
+//
+// Sans cette conversion, la roulette était INJOUABLE sur le grand terrain :
+// sa plage utile (1 à 2 m de chute) tombait hors de la fenêtre de visée,
+// qui ne montrait que les deux mètres autour du cochonnet (lot 4).
+export function zoneDeChute(T, mene, coup) {
+  const DEP = departDe(T);
+  const coch = mene && mene.cochonnet;
+  if (!coch) {
+    // Phase cochonnet : ni cible ni cochonnet à regarder. On vise le milieu
+    // de la zone légale, celle-là même que la mini-carte grave en creux.
+    const vise = Math.min((T.L - 30) * 0.86, T.cochMin * 1.5);
+    return { x: DEP.x, y: DEP.y - chutePour(T, "coch", vise) };
+  }
+  if (coup === "tir") {
+    // le tir se pose SUR une boule : celle qui gêne le plus, la plus proche
+    const adverses = (mene.boules || []).filter(b => !b.dead);
+    if (adverses.length) {
+      let best = adverses[0], d = Infinity;
+      for (const b of adverses) {
+        const e = Math.hypot(b.x - coch.x, b.y - coch.y);
+        if (e < d) { d = e; best = b; }
+      }
+      return { x: best.x, y: best.y };
+    }
+    return { x: coch.x, y: coch.y };
+  }
+  const dx = coch.x - DEP.x, dy = coch.y - DEP.y;
+  const d0 = Math.max(1, Math.hypot(dx, dy));
+  const chute = chutePour(T, coup === "coch" ? "demi" : coup, d0);
+  return { x: DEP.x + (dx / d0) * chute, y: DEP.y + (dy / d0) * chute };
 }
 
 // LE COUP DU BOT, à la donnée. Il joue toujours ainsi, quel que soit le
@@ -1709,6 +1747,10 @@ function voileLumiere() {
 // pour la caméra du grand terrain et le coin haut-gauche qui en découle :
 // le dessin et la conversion doigt → terrain doivent partager exactement la
 // même transformation, sinon la cible glisse sous le doigt.
+// Les cotes de la fenêtre de jeu, pour les bancs : VIEW_W suit la largeur
+// de l'appareil, VIEW_H est fixe.
+export const dimensionsVue = () => ({ w: VIEW_W, h: VIEW_H });
+
 export function fenetreDessus(T, foc) {
   if (!T.camera || !foc) return { x: -(VIEW_W - T.W) / 2, y: -HAUT_VUE, cam: null };
   const cam = { // la fenêtre peut montrer les bandes hors-jeu
@@ -1927,9 +1969,14 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
     if (aim && aim.donnee && aim.donnee.cible) {
       const D = charteDe(aim.charte).donnee;
       const tx = mx + aim.donnee.cible.x * sx, ty = my + aim.donnee.cible.y * sy;
-      ctx.beginPath(); ctx.arc(tx, ty, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = D.fanion; ctx.fill();
-      ctx.strokeStyle = D.piquet; ctx.lineWidth = 1.4; ctx.stroke();
+      // La cible a SA forme et SA couleur : un anneau crème cerclé de bleu
+      // nuit. Le jaune pastis est au cochonnet seul — à quatre pixels de
+      // diamètre, deux pastilles jaunes ne se distinguaient pas (lot 4).
+      ctx.beginPath(); ctx.arc(tx, ty, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = D.anneau; ctx.fill();
+      ctx.strokeStyle = D.piquet; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.beginPath(); ctx.arc(tx, ty, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = D.piquet; ctx.fill();
       // la ligne du cercle à la cible : la donnée se lit d'un coup d'œil
       ctx.save();
       ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = D.piquet;
@@ -2928,7 +2975,12 @@ export default function Petanque() {
       // elle revient d'elle-même dès que le doigt bouge ou que la boule part.
       const V = viseeRef.current;
       const concentre = lancer === "donnee" && V.drag && V.cible && V.ht > 0.15;
-      const viseeY = concentre ? departDe(T).y - (departDe(T).y - V.cible.y) * 0.5 : null;
+      // 0,8 du chemin vers la cible sur le grand terrain : à 0,5 le cercle
+      // au plus serré ne faisait que 12,6 px de large, la moitié du seuil de
+      // lisibilité (lot 4). Le terrain classique garde 0,5 — « rien ne
+      // change sur le terrain classique ».
+      const part = T.camera ? 0.8 : 0.5;
+      const viseeY = concentre ? departDe(T).y - (departDe(T).y - V.cible.y) * part : null;
       camRef.current = cameraVisee(T, corpsVus, departDe(T), camRef.current, viseeY);
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
         largeur: largeurVue, hauteur: VIEW_H, charte, depart: departDe(T),
@@ -3393,17 +3445,12 @@ export default function Petanque() {
   // zoome pas (fenetreDessus rend la fenêtre fixe quand T.camera est faux).
   const focDeVisee = () => {
     if (!T.camera) return null;
-    const c = viseeRef.current.cible;
-    if (c) return c;
-    const coch = game?.mene?.cochonnet;
-    if (coch) return { x: coch.x, y: coch.y };
-    // Phase cochonnet : il n'y a ni cible ni cochonnet à regarder. Rester au
-    // cercle de lancer rendrait le coup IMPOSSIBLE sur le grand terrain — la
-    // fenêtre ne montre alors que les 550 px devant le cercle, quand le
-    // cochonnet doit tomber à 1 400 px au moins. On vise donc le milieu de
-    // la zone légale, celle-là même que la mini-carte grave en creux.
-    const DEP = departDe(T);
-    return { x: DEP.x, y: DEP.y - Math.min((T.L - 30) * 0.86, T.cochMin * 1.5) };
+    const V = viseeRef.current;
+    // Une cible posée tient la caméra — SAUF si le joueur a changé de coup
+    // depuis : il demande alors à voir où ce coup-là se pose, et la caméra
+    // se recale sur sa zone de chute. La cible, elle, reste posée.
+    if (V.cible && V.coup === coupDuTour()) return V.cible;
+    return zoneDeChute(T, game?.mene, coupDuTour());
   };
 
   // Doigt → terrain. Toujours dans la vue de visée AU REPOS, même quand la
@@ -3440,6 +3487,7 @@ export default function Petanque() {
       // prototype n'a plus de solution (la main est déjà au-delà)
       y: Math.max(R_BOULE + 4, Math.min(DEP.y - pm, q.y)),
     };
+    V.coup = coupDuTour();   // la cible appartient au coup avec lequel on l'a posée
   };
 
   const etatDeVisee = () => etatVisee(viseeRef.current);
@@ -3493,13 +3541,13 @@ export default function Petanque() {
     V.drag = true; V.doigt = p; V.ancre = p; V.ht = 0; V.t = performance.now();
     V.foc = focDeVisee();                       // la caméra se fige ici
     const haut = CIBLE_AU_DESSUS / (p.k || 1);
-    if (!V.cible) V.off = { x: 0, y: -haut };
-    else {
-      // une cible déjà posée s'ajuste en RELATIF : elle garde son écart avec
-      // le doigt au lieu de sauter dessous
-      const t = ecranDeCible(V.cible, V.foc);
-      V.off = t ? { x: t.x - p.x, y: t.y - p.y } : { x: 0, y: -haut };
-    }
+    const t = V.cible ? ecranDeCible(V.cible, V.foc) : null;
+    // Une cible déjà posée s'ajuste en RELATIF : elle garde son écart avec le
+    // doigt au lieu de sauter dessous. Mais si elle est sortie de l'écran —
+    // après un changement de coup, qui recale la caméra ailleurs — on repart
+    // de l'écart par défaut, sinon la nouvelle cible partirait hors champ.
+    const visible = t && t.x >= 0 && t.x <= largeurVue && t.y >= 0 && t.y <= VIEW_H;
+    V.off = visible ? { x: t.x - p.x, y: t.y - p.y } : { x: 0, y: -haut };
     viser(p);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     e.preventDefault();

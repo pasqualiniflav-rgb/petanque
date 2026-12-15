@@ -299,7 +299,9 @@ window.BANC.scene = async (metres) => {
     { x: DEP.x + 30, y: y - 16, team: "B", pid: st.players[1].id },
   ];
   st.mene.left = { [st.players[0].id]: 2, [st.players[1].id]: 2 };
-  st.rev = Date.now();
+  // le tour peut être gelé (Date.now figé) : on force une révision plus
+  // haute que la précédente, sinon le jeu prend la scène pour périmée
+  st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
   BANC.base[cle] = JSON.stringify(st);
   await dors(4600);   // le temps que le sondage reprenne l'état
   BANC.brancher();

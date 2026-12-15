@@ -4,8 +4,8 @@
 // remet à zéro au-delà de 7 px) et l'intégrité de la fronde.
 //   npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
 import { TERRAINS, fenetreDessus, terrainDepuisCanvas, concentration, dispersion, pxParMetre,
-         gesteFronde, corpsLance } from "../App.jsx";
-import { vueDe, projeter, deprojeter } from "../vuejoueur.js";
+         gesteFronde, corpsLance, zoneDeChute, chutePour, dimensionsVue, departDe } from "../App.jsx";
+import { vueDe, projeter, deprojeter, grossi } from "../vuejoueur.js";
 import { CHARTES, ORDRE_CHARTES } from "../chartes.js";
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
@@ -147,6 +147,90 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
     }
   }
   verif(dc === 0, `${T.nom} : ${nc} gestes valides, corps lancé reproductible au bit près`);
+}
+
+// --- La zone de chute tombe dans la fenêtre de visée -----------------
+// La caméra de visée du grand terrain se cale sur la ZONE DE CHUTE du coup
+// choisi — l'endroit où la boule doit tomber pour s'arrêter au cochonnet —
+// et non sur le cochonnet. Il faut donc vérifier, pour chaque coup et aux
+// deux bouts de la zone légale du cochonnet, que cet endroit est bien dans
+// la fenêtre, ET qu'un doigt posé à l'écran peut l'y amener (la cible
+// apparaît 84 px CSS au-dessus du doigt).
+console.log("\n=== La zone de chute est dans la fenêtre de visée ===");
+{
+  const CIBLE_AU_DESSUS = 84;
+  for (const [cle, T] of Object.entries(TERRAINS)) {
+    const utile = T.L - 30, pm = pxParMetre(T), DEP = departDe(T);
+    const { w: VW, h: VH } = dimensionsVue();
+    // l'échelle d'affichage sur un écran de 390 px : le canvas est rendu en
+    // « contain », c'est elle qui convertit les 84 px CSS
+    const kAff = Math.min(390 / VW, 844 / VH);
+    const haut = CIBLE_AU_DESSUS / kAff;
+    console.log(`\n  ${T.nom} — zone légale du cochonnet : ${T.cochMin} à ${Math.round(utile * 0.86)} px`);
+    for (const coch of [T.cochMin, Math.round(utile * 0.86)]) {
+      const mene = { cochonnet: { x: DEP.x, y: DEP.y - coch }, boules: [] };
+      for (const coup of ["roulette", "demi", "plombee"]) {
+        const chute = chutePour(T, coup, coch);
+        const point = { x: DEP.x, y: DEP.y - chute };
+        const foc = zoneDeChute(T, mene, coup);
+        const fen = fenetreDessus(T, foc);
+        const cx = point.x - fen.x, cy = point.y - fen.y;
+        const dansLaFenetre = cx >= 0 && cx <= VW && cy >= 0 && cy <= VH;
+        // un doigt pose la cible 84 px au-dessus de lui : il doit rester
+        // sur le canvas
+        const doigtY = cy + haut;
+        const atteignable = doigtY >= 0 && doigtY <= VH;
+        console.log(`    cochonnet à ${(coch/pm).toFixed(1)} m · ${coup.padEnd(9)} chute à ${(chute/pm).toFixed(1)} m` +
+          ` → écran y = ${cy.toFixed(0)} (fenêtre 0–${VH}), doigt à y = ${doigtY.toFixed(0)}`);
+        verif(dansLaFenetre && atteignable,
+          `${T.nom} · cochonnet ${(coch/pm).toFixed(1)} m · ${coup} : la chute se pose en un geste`);
+      }
+      // le tir se cale sur la boule adverse la plus proche du cochonnet
+      const avecBoules = { cochonnet: mene.cochonnet, boules: [
+        { x: DEP.x + 40, y: DEP.y - coch + 25, team: "B" },
+        { x: DEP.x - 90, y: DEP.y - coch - 200, team: "B" }] };
+      const focTir = zoneDeChute(T, avecBoules, "tir");
+      const fenTir = fenetreDessus(T, focTir);
+      const cyTir = avecBoules.boules[0].y - fenTir.y;
+      verif(Math.abs(focTir.x - avecBoules.boules[0].x) < 1e-9 && cyTir >= 0 && cyTir <= VH,
+        `${T.nom} · cochonnet ${(coch/pm).toFixed(1)} m · tir : la caméra se cale sur la boule adverse la plus proche`);
+    }
+  }
+}
+
+// --- Changer de coup déplace la zone de chute -------------------------
+console.log("\n=== Chaque coup regarde ailleurs ===");
+{
+  const T = TERRAINS.long, DEP = departDe(T);
+  const mene = { cochonnet: { x: DEP.x, y: DEP.y - 2475 }, boules: [] };
+  const z = {};
+  for (const coup of ["roulette", "demi", "plombee"]) z[coup] = zoneDeChute(T, mene, coup);
+  const d = c => Math.round(DEP.y - z[c].y);
+  console.log(`    roulette ${d("roulette")} px · demi ${d("demi")} px · plombée ${d("plombee")} px · cochonnet 2475 px`);
+  verif(d("roulette") < d("demi") && d("demi") < d("plombee") && d("plombee") < 2475,
+    `cochonnet à 9 m : roulette ${d("roulette")} px < demi ${d("demi")} px < plombée ${d("plombee")} px < cochonnet 2475 px`);
+  verif(d("roulette") < 700, `la roulette regarde près du cercle de lancer (${d("roulette")} px)`);
+  verif(2475 - d("plombee") < 300, `la plombée regarde juste devant le cochonnet (${2475 - d("plombee")} px avant)`);
+}
+
+// --- Le terrain classique ne bouge pas --------------------------------
+// Le lot 5 allonge la focale et grossit les lointains SUR LE GRAND TERRAIN
+// SEUL. Ce banc fige les deux valeurs du classique : si quelqu'un étend la
+// correction, il le saura.
+console.log("\n=== Le terrain classique ne bouge pas ===");
+{
+  const T = TERRAINS.classique;
+  const v = vueDe(T, 340, 556, T.L - 30);
+  verif(Math.abs(v.f - 0.14 * T.L) < 1e-12, `focale du classique : ${v.f.toFixed(2)} px (0,14 × L, comme avant)`);
+  let pire = 0;
+  for (let i = 0; i < 200; i++) pire = Math.max(pire, Math.abs(grossi(v, T, (i * 13) % T.L) - 1));
+  verif(pire === 0, `aucun grossissement des lointains sur le classique (écart maximal ${pire})`);
+  const L = TERRAINS.long, vl = vueDe(L, 340, 556, L.L - 30);
+  verif(Math.abs(vl.f - 0.22 * L.L) < 1e-12, `focale du grand terrain : ${vl.f.toFixed(0)} px (0,22 × L)`);
+  const gFond = grossi(vl, L, 0);            // le fond du grand terrain
+  const gPied = grossi(vl, L, L.L - 30);     // au pied du joueur
+  verif(Math.abs(gPied - 1) < 1e-12 && gFond > 2 && gFond < 2.2,
+    `grand terrain : ×${gPied.toFixed(2)} au pied, ×${gFond.toFixed(2)} au fond (le prototype : ×2,15)`);
 }
 
 // --- Les couleurs de la visée vivent dans les chartes ----------------

@@ -456,6 +456,36 @@ Il faut **cinq gestes** pour descendre à une chute jouable, et les quatre premi
 - Le cochonnet à 10 m n'est pas atteignable : le terrain utile s'arrête à 9,89 m depuis le cercle. Les captures sont donc à **9 m**, comme la mission l'autorise.
 - La capture `lot4-joueur-serre-5m5.png` a saisi le cercle à l'état « se resserre » et non « main posée » : sa mesure (2,3 px) n'est pas comparable aux deux autres. Le calcul donne le même ordre de grandeur qu'à 7 et 9 m (~13 px), conformément à la compensation décrite au point 2.
 
+## 🛠 Lot 5 — corrections du terrain long *(mission-lancer-donnee.md, suite du lot 4)*
+
+Les deux terrains sont gardés. Trois corrections, toutes bornées au grand terrain.
+
+**1. La caméra de visée se cale sur la ZONE DE CHUTE du coup choisi**, plus sur le cochonnet. `zoneDeChute(T, mene, coup)` convertit : pour la roulette, la demi-portée et la plombée elle appelle `chutePour` — l'endroit où la boule doit tomber pour s'arrêter au cochonnet — et pour le tir elle vise la boule adverse la plus proche du cochonnet. Changer de coup recentre la caméra (la cible posée reste posée, mais elle cesse de tenir la caméra). Le reste est inchangé : recentrage sur la cible au lever du doigt, conversion figée pendant le geste.
+
+**2. La cible a son marqueur sur la mini-carte** : un anneau crème cerclé de bleu nuit, avec son cœur sombre. Le jaune pastis est au cochonnet seul.
+
+**3. La vue joueur se lit.** La caméra avance aux **0,8** du chemin vers la cible pendant la concentration (au lieu de 0,5). Boules, cochonnet et cercle de visée sont **grossis du même facteur** avec la distance — ×1 au pied, ×2,06 au fond, comme le prototype (×2,15) — pour que leurs tailles restent comparables. Et la focale du grand terrain passe de 0,14 × L à **0,22 × L** : le premier mètre devant le joueur mangeait un tiers de l'écran.
+
+| Ce qui doit être prouvé | Preuve | Résultat |
+|---|---|---|
+| La zone de chute est dans la fenêtre de visée, pour chaque coup, aux deux bouts de la zone légale | `tests/visee.js` : cochonnet à `cochMin` puis à 0,86 × terrain utile, les quatre coups, les deux terrains | **16 cas, tous dans la fenêtre** et atteignables d'un doigt posé à l'écran. Sur le grand terrain la chute tombe pile au centre (écran y = 278 sur 556), par construction ✅ |
+| Chaque coup regarde ailleurs | `tests/visee.js`, cochonnet à 9 m | roulette **557 px** < demi **1 359 px** < plombée **2 312 px** < cochonnet 2 475 px ; la roulette regarde à 2,0 m du cercle, la plombée à 163 px devant le cochonnet ✅ |
+| La roulette se pose en un seul geste | banc à l'écran, cochonnet à 9 m, un doigt posé au centre puis levé | **ROULETTE : chute 2,1 m → arrêt 9,2 m** · DEMI : chute 5,6 m → arrêt 9,0 m · PLOMBÉE : chute 9,0 m → arrêt 9,6 m. Les trois atteignent le cochonnet, aucune boule morte. Avant le lot 5 : cinq gestes, et encore 4 m trop court ✅ |
+| Vue joueur, cochonnet à 9 m : cercle ≥ 24 px | mesuré comme au lot 4 | **25,2 px** (avant : 11,5 px) ✅ |
+| Vue joueur, cochonnet à 9 m : boule ≥ 12 px | idem | **19,5 px** pendant la concentration, **14,9 px** au repos (avant : 6,9 px) ✅ |
+| L'inverse de la projection reste exact | `deprojeter(projeter(p))`, 1 000 points, deux terrains | écart maximal **0,0000 px**, focale allongée comprise ✅ |
+| Rien ne change sur le terrain classique | banc de garde dans `tests/visee.js` | focale du classique **72,80 px = 0,14 × L**, inchangée ; **aucun grossissement** (écart maximal 0 sur 200 points) ; avance de caméra laissée à 0,5 ✅ |
+| Rien ne change dans la physique | `portees`, `vitesse`, `tir`, `carreau`, `mortes`, `donnee` | tout passe, portées dans ±3 %, simulation déterministe ✅ |
+| Les onze bancs passent | suite complète | ✅ |
+
+**Le recadrage, mesuré.** Entre la ligne de fond et le pied du joueur, le sable vide passe de **434 px (68 % du canvas) à 305 px (48 %)** — mesuré sur `captures/lot4-joueur-serre.png` et `captures/lot5-joueur-serre.png`, mêmes conditions (cochonnet à 9 m, main posée).
+
+**Captures.** Avant : `captures/lot4-joueur-serre.png`. Après : `captures/lot5-joueur-serre.png`, `lot5-joueur-cible-posee.png`, `lot5-joueur-tremble.png`. La caméra par coup : `lot5-dessus-camera-{roulette,demi,plombee,tir}.png`. La roulette en un geste : `lot5-dessus-roulette-un-geste.png` — on y voit aussi le nouveau marqueur de cible sur la mini-carte, distinct du cochonnet.
+
+**Écart assumé — l'avance de caméra à 0,8 ne vaut que pour le grand terrain.** La consigne disait « 0,8 au lieu de 0,5 » sans préciser le terrain, et la preuve attendue disait « rien ne change sur le terrain classique ». J'ai honoré la preuve : le classique garde 0,5, et un banc le fige. Sur le classique l'avance ne déplace l'image que de ~9 px (signalé au lot 2 comme « discret, peut-être trop ») : la passer à 0,8 l'améliorerait sans doute aussi. **À arbitrer** — c'est une ligne à changer.
+
+**Reste signalé.** Le cercle de lancer n'est toujours pas visible en vue du dessus pendant la visée, même avec la roulette : la caméra se cale sur la chute, à 2 m devant le cercle, et la demi-fenêtre fait 278 px. La proposition 4 du lot 4 (une pastille fixe en bas d'écran) n'a pas été retenue dans les arbitrages ; elle reste ouverte.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |
