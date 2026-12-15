@@ -404,6 +404,58 @@ Livré dans `App.jsx` : `coupDuBot` réécrit, `simulerDonnee`, `chutePour`, `et
 - Le bot ne connaît pas encore la **pose courte volontaire** : il vise toujours une distance d'arrêt autour du cochonnet, jamais une boule à pousser ni un trou à boucher. C'était déjà vrai avant.
 - `METRES` n'a pas bougé : à juger en partie, comme convenu.
 
+## 🔭 Lot 4 — terrain long, vérification *(mission-lancer-donnee.md)*
+
+Vérification seule : **rien n'a été corrigé**. Captures en 390 × 844, cochonnet à 9 m (2 475 px du cercle), deux boules posées à côté pour l'échelle. Montage de banc : `BANC.scene(9)` écrit la position du cochonnet et des boules, puis on vise normalement. Captures dans `captures/lot4-*.png`.
+
+### Ce qui a été mesuré
+
+| | Vue du dessus | Vue joueur |
+|---|---|---|
+| Cercle au plus serré, cochonnet à 9 m | **71,1 px** de large | **12,6 px** |
+| Boule à la même distance | **24,1 px** de diamètre | **6,9 px** |
+| Seuil de lisibilité proposé | 24 px | 24 px |
+| Verdict | ✅ trois fois le seuil | ❌ **moitié du seuil** |
+
+Mesures prises sur les pixels rendus, converties en pixels CSS (le canvas 340 × 556 s'affiche en 390 px de large, échelle 1,147). Deux méthodes concordantes : balayage dans le navigateur, et relecture des PNG archivés.
+
+### Quatre choses qui ne vont pas
+
+**1. La roulette ne se pose pas. C'est le point dur.** Sur le grand terrain, la roulette n'est utile qu'entre 1 et 2 m de chute — posée à 2 m elle s'arrête à 8,8 m, soit pile sur un cochonnet lointain. Or la caméra de visée se cale sur le cochonnet (ou sur la cible), et la fenêtre ne fait que 556 px de haut : avec le cochonnet à 9 m, **on ne peut poser qu'entre 8,0 et 9,8 m**. Toute la plage utile de la roulette est hors d'atteinte. Mesuré en jouant, cochonnet à 9 m, coup Roulette :
+
+| gestes | chute obtenue | arrêt de la boule |
+|---|---|---|
+| 1 | 8,0 m | 10,0 m — **morte** |
+| 2 | 6,4 m | 10,0 m — **morte** |
+| 3 | 4,7 m | 10,0 m — **morte** |
+| 4 | 3,1 m | 10,0 m — **morte** |
+| 5 | 1,5 m | 4,9 m (vivante, mais 4 m trop court) |
+
+Il faut **cinq gestes** pour descendre à une chute jouable, et les quatre premiers essais partent au fond. En partie, personne ne fera ça.
+
+**2. Le cercle de précision est deux fois trop petit en vue joueur**, et il l'est à *toutes* les distances. L'avance de caméra pendant la concentration (à mi-chemin de la cible) compense presque exactement l'éloignement : le produit « taille du cercle × échelle de perspective » est quasi constant. Mesuré 12,6 px à 7 m comme à 9 m. Le joueur ne voit donc pas sa main se poser — il voit un point qui change un peu de couleur.
+
+**3. Les boules sont des points en vue joueur** : 6,9 px à 9 m, soit moins qu'un caractère de texte. On distingue mal les équipes, et pas du tout qui est le plus près.
+
+**4. Le cercle de lancer n'est jamais visible en vue du dessus** pendant la visée. La caméra se cale sur la cible ou le cochonnet, et le cercle est à 2 720 px : il faudrait `cam.y ≥ 2 442` pour l'apercevoir, alors que `cam.y` vaut au plus `cochonnet.y ≤ 2 720 − cochMin = 1 320`. Démontré par le calcul et vérifié sur les captures — y compris celle de la roulette posée à 1,5 m. Le joueur ne voit jamais d'où il lance.
+
+### Deux détails
+
+- **Sur la mini-carte, la cible et le cochonnet sont du même jaune pastis** (`#f6c324` pour les deux) : à 4 px de diamètre, on ne les distingue pas. C'est le seul endroit qui situe la cible dans le terrain entier, dommage qu'il soit ambigu.
+- **En vue joueur, les deux tiers bas de l'écran sont du sable vide.** Toute l'action tient dans le tiers haut.
+
+### Propositions (aucune appliquée)
+
+1. **Pour la roulette** — trois pistes, de la plus légère à la plus lourde : *(a)* quand le coup choisi est la Roulette, caler la caméra de visée sur le **cercle de lancer** plutôt que sur le cochonnet : c'est là que ce coup se pose ; *(b)* dézoomer la vue de visée du grand terrain tant qu'aucune cible n'est posée, pour voir d'un coup toute la zone jouable ; *(c)* plus profond, poser la cible en **distance d'arrêt** et non en point de chute — le joueur dirait où il veut que la boule s'arrête, `chutePour` (déjà écrit pour les bots au lot 3) ferait la conversion. La piste (c) change le geste, donc c'est un arbitrage, pas une retouche.
+2. **Pour le cercle en vue joueur** — avancer la caméra plus franchement pendant la concentration (0,8 au lieu de 0,5 du chemin), ou donner au cercle un plancher de taille à l'écran, comme les boules en ont déjà un (`Math.max(2.5, …)`). La seconde piste ment un peu sur la perspective mais garde l'information lisible.
+3. **Pour la mini-carte** — donner au marqueur de cible sa propre couleur (le crème de l'anneau) ou sa propre forme (une croix), pour le séparer du cochonnet.
+4. **Pour le cercle de lancer en vue du dessus** — une pastille fixe en bas d'écran rappelant où l'on se tient, ou un liseré sur le bord bas quand le cercle est hors champ.
+
+### Non mesuré
+
+- Le cochonnet à 10 m n'est pas atteignable : le terrain utile s'arrête à 9,89 m depuis le cercle. Les captures sont donc à **9 m**, comme la mission l'autorise.
+- La capture `lot4-joueur-serre-5m5.png` a saisi le cercle à l'état « se resserre » et non « main posée » : sa mesure (2,3 px) n'est pas comparable aux deux autres. Le calcul donne le même ordre de grandeur qu'à 7 et 9 m (~13 px), conformément à la compensation décrite au point 2.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

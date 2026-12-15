@@ -195,6 +195,9 @@ window.BANC.pose = async (x, y, ht, dx) => {
 // Relâcher SANS lancer : un pointercancel annule la visée, pour enchaîner
 // les captures sans vider les boules du joueur.
 window.BANC.annuler = async () => { ENVOI("pointercancel", 0, 0); BANC.enVisee = false; BANC.degelerTour(); await dors(300); };
+// Relâcher SANS dégeler le tour : pour enchaîner mesures et captures sans
+// que le chronomètre ne fasse avancer la partie entre deux appels d'outil.
+window.BANC.relacher = async () => { ENVOI("pointercancel", 0, 0); BANC.enVisee = false; await dors(250); };
 // Relâcher EN lançant, comme un vrai doigt qui se lève.
 window.BANC.lancer = async (x, y) => { ENVOI("pointerup", x, y); BANC.enVisee = false; BANC.degelerTour(); await dors(1200); };
 
@@ -277,6 +280,59 @@ window.BANC.rejoindre = async (code, nom) => {
   return TXT().slice(-3).join(" / ");
 };
 window.BANC.code = () => Object.keys(BANC.base)[0];
+
+// LOT 4 — poser une scène à mesurer : le cochonnet à N mètres du cercle,
+// et deux boules à côté pour pouvoir comparer leurs tailles à l'écran.
+// C'est un montage de banc : on vérifie ce qui se LIT à cette distance,
+// pas la façon dont on y arrive.
+window.BANC.scene = async (metres) => {
+  const cle = BANC.code();
+  const st = JSON.parse(BANC.base[cle]);
+  const T = st.terrain === "long" ? { W: 640, L: 2750, pm: 275 } : { W: 340, L: 520, pm: 520 / 14 };
+  const DEP = { x: T.W / 2, y: T.L - 30 };
+  const y = DEP.y - metres * T.pm;
+  st.mene.cochonnet = { x: DEP.x, y };
+  // La boule adverse est la plus proche : c'est donc au joueur de jouer,
+  // et la visée s'affiche.
+  st.mene.boules = [
+    { x: DEP.x - 74, y: y + 42, team: "A", pid: st.players[0].id },
+    { x: DEP.x + 30, y: y - 16, team: "B", pid: st.players[1].id },
+  ];
+  st.mene.left = { [st.players[0].id]: 2, [st.players[1].id]: 2 };
+  st.rev = Date.now();
+  BANC.base[cle] = JSON.stringify(st);
+  await dors(4600);   // le temps que le sondage reprenne l'état
+  BANC.brancher();
+  return JSON.stringify({ metres, cochonnet: st.mene.cochonnet, boules: st.mene.boules.length });
+};
+
+// Mesurer à l'écran : largeur du cercle de précision, diamètre d'une boule.
+// On lit les PIXELS RENDUS, convertis en pixels CSS de l'écran.
+window.BANC.mesurer = () => {
+  const c = Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const r = c.getBoundingClientRect();
+  const k = Math.min(r.width / c.width, r.height / c.height);
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const px = (x, y) => { const i = (y * c.width + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  // le cercle « main posée » : rempli de jaune pastis à 45 % sur le sable
+  const pastis = (p) => p[0] > 205 && p[0] < 245 && p[1] > 170 && p[1] < 205 && p[2] > 70 && p[2] < 135;
+  // la boule ciel de l'équipe A
+  const ciel = (p) => p[2] > 140 && p[2] > p[0] + 30 && p[1] > 110;
+  const etendue = (test) => {
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, n = 0;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+      if (test(px(x, y))) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return n ? { l: (x1 - x0 + 1) * k, h: (y1 - y0 + 1) * k, n, cy: (y0 + y1) / 2 } : null;
+  };
+  const cercle = etendue(pastis), boule = etendue(ciel);
+  return JSON.stringify({
+    echelle: +k.toFixed(3),
+    cercle: cercle && { largeurEcran: +cercle.l.toFixed(1), hauteurEcran: +cercle.h.toFixed(1) },
+    boule: boule && { largeurEcran: +boule.l.toFixed(1), hauteurEcran: +boule.h.toFixed(1) },
+  });
+};
 
 window.TXT = () => [...new Set(Array.from(document.querySelectorAll("div"))
   .map(x => x.textContent.trim()).filter(t => t && t.length < 70))];
