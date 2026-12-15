@@ -4,7 +4,8 @@
 // remet à zéro au-delà de 7 px) et l'intégrité de la fronde.
 //   npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
 import { TERRAINS, fenetreDessus, terrainDepuisCanvas, concentration, dispersion, pxParMetre,
-         gesteFronde, corpsLance, zoneDeChute, chutePour, dimensionsVue, departDe } from "../App.jsx";
+         gesteFronde, corpsLance, zoneDeChute, chutePour, dimensionsVue, departDe,
+         AVANCE_VISEE } from "../App.jsx";
 import { vueDe, projeter, deprojeter, grossi } from "../vuejoueur.js";
 import { CHARTES, ORDRE_CHARTES } from "../chartes.js";
 let echecs = 0;
@@ -213,11 +214,12 @@ console.log("\n=== Chaque coup regarde ailleurs ===");
   verif(2475 - d("plombee") < 300, `la plombée regarde juste devant le cochonnet (${2475 - d("plombee")} px avant)`);
 }
 
-// --- Le terrain classique ne bouge pas --------------------------------
+// --- Ce qui reste propre au grand terrain, et ce qui ne l'est pas -----
 // Le lot 5 allonge la focale et grossit les lointains SUR LE GRAND TERRAIN
-// SEUL. Ce banc fige les deux valeurs du classique : si quelqu'un étend la
-// correction, il le saura.
-console.log("\n=== Le terrain classique ne bouge pas ===");
+// SEUL : ce banc fige les deux valeurs du classique, pour que personne ne
+// les étende par mégarde. L'avance de caméra, elle, est un réglage du
+// GESTE et vaut pour les deux terrains — on le fige aussi.
+console.log("\n=== Terrain classique : ce qui ne bouge pas ===");
 {
   const T = TERRAINS.classique;
   const v = vueDe(T, 340, 556, T.L - 30);
@@ -231,6 +233,16 @@ console.log("\n=== Le terrain classique ne bouge pas ===");
   const gPied = grossi(vl, L, L.L - 30);     // au pied du joueur
   verif(Math.abs(gPied - 1) < 1e-12 && gFond > 2 && gFond < 2.2,
     `grand terrain : ×${gPied.toFixed(2)} au pied, ×${gFond.toFixed(2)} au fond (le prototype : ×2,15)`);
+  // L'avance de caméra : UNE seule valeur, pour les deux terrains.
+  verif(AVANCE_VISEE === 0.8, `avance de caméra pendant la concentration : ${AVANCE_VISEE} du chemin vers la cible`);
+  for (const [cle, Tt] of Object.entries(TERRAINS)) {
+    const DEP = departDe(Tt);
+    const cible = { x: DEP.x, y: DEP.y - (Tt.L - 30) * 0.86 };
+    const camY = DEP.y - (DEP.y - cible.y) * AVANCE_VISEE;
+    const reste = (DEP.y - camY) / (DEP.y - cible.y);
+    verif(Math.abs(reste - 0.8) < 1e-12,
+      `${Tt.nom} : la caméra avance de ${(reste * 100).toFixed(0)} % du chemin (camY ${camY.toFixed(0)}, cible ${cible.y.toFixed(0)})`);
+  }
 }
 
 // --- Les couleurs de la visée vivent dans les chartes ----------------

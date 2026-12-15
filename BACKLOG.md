@@ -474,7 +474,7 @@ Les deux terrains sont gardés. Trois corrections, toutes bornées au grand terr
 | Vue joueur, cochonnet à 9 m : cercle ≥ 24 px | mesuré comme au lot 4 | **25,2 px** (avant : 11,5 px) ✅ |
 | Vue joueur, cochonnet à 9 m : boule ≥ 12 px | idem | **19,5 px** pendant la concentration, **14,9 px** au repos (avant : 6,9 px) ✅ |
 | L'inverse de la projection reste exact | `deprojeter(projeter(p))`, 1 000 points, deux terrains | écart maximal **0,0000 px**, focale allongée comprise ✅ |
-| Rien ne change sur le terrain classique | banc de garde dans `tests/visee.js` | focale du classique **72,80 px = 0,14 × L**, inchangée ; **aucun grossissement** (écart maximal 0 sur 200 points) ; avance de caméra laissée à 0,5 ✅ |
+| Rien ne change sur le terrain classique | banc de garde dans `tests/visee.js` | focale du classique **72,80 px = 0,14 × L**, inchangée ; **aucun grossissement** (écart maximal 0 sur 200 points). Seule l'avance de caméra a été étendue au classique, sur arbitrage — voir ci-dessous ✅ |
 | Rien ne change dans la physique | `portees`, `vitesse`, `tir`, `carreau`, `mortes`, `donnee` | tout passe, portées dans ±3 %, simulation déterministe ✅ |
 | Les onze bancs passent | suite complète | ✅ |
 
@@ -482,7 +482,17 @@ Les deux terrains sont gardés. Trois corrections, toutes bornées au grand terr
 
 **Captures.** Avant : `captures/lot4-joueur-serre.png`. Après : `captures/lot5-joueur-serre.png`, `lot5-joueur-cible-posee.png`, `lot5-joueur-tremble.png`. La caméra par coup : `lot5-dessus-camera-{roulette,demi,plombee,tir}.png`. La roulette en un geste : `lot5-dessus-roulette-un-geste.png` — on y voit aussi le nouveau marqueur de cible sur la mini-carte, distinct du cochonnet.
 
-**Écart assumé — l'avance de caméra à 0,8 ne vaut que pour le grand terrain.** La consigne disait « 0,8 au lieu de 0,5 » sans préciser le terrain, et la preuve attendue disait « rien ne change sur le terrain classique ». J'ai honoré la preuve : le classique garde 0,5, et un banc le fige. Sur le classique l'avance ne déplace l'image que de ~9 px (signalé au lot 2 comme « discret, peut-être trop ») : la passer à 0,8 l'améliorerait sans doute aussi. **À arbitrer** — c'est une ligne à changer.
+**Arbitré — l'avance de caméra vaut 0,8 sur les DEUX terrains.** Première livraison : 0,8 sur le grand terrain seul, pour honorer la preuve « rien ne change sur le terrain classique ». Arbitré par Flavio dans l'autre sens : c'est un réglage du GESTE, pas du terrain. `AVANCE_VISEE = 0.8` est désormais une constante unique, et le banc de garde fige les trois choses séparément — la focale et le grossissement restent propres au grand terrain, l'avance vaut partout.
+
+Mesuré sur le **terrain classique, cochonnet au plus loin de sa zone légale** (421 px du cercle, soit 11,3 m), vue joueur, dans les mêmes conditions qu'au lot 4 :
+
+| | avant (0,5) | après (0,8) | seuil |
+|---|---|---|---|
+| Cercle au plus serré | 27,5 px | **50,5 px** | 24 px |
+| Boule, main posée | 9,2 px | **12,6 px** | 12 px |
+| Boule, au repos | 8,0 px | 6,9 px | — |
+
+La boule passe tout juste le seuil : au repos elle reste un point de 7 px, c'est l'avance de la caméra qui la rend lisible au moment où le joueur en a besoin. Captures : `captures/lot6-classique-joueur-avant.png` et `lot6-classique-joueur-apres.png`.
 
 **Reste signalé.** Le cercle de lancer n'est toujours pas visible en vue du dessus pendant la visée, même avec la roulette : la caméra se cale sur la chute, à 2 m devant le cercle, et la demi-fenêtre fait 278 px. La proposition 4 du lot 4 (une pastille fixe en bas d'écran) n'a pas été retenue dans les arbitrages ; elle reste ouverte.
 

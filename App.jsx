@@ -44,6 +44,12 @@ export function reglerLargeurVue(w) {
   return true;
 }
 const R_BOULE = 11, R_COCH = 6;
+// Vue joueur : de combien la caméra avance vers la cible pendant la
+// concentration. À 0,5 le cercle au plus serré ne faisait que 12,6 px de
+// large sur le grand terrain, la moitié du seuil de lisibilité (lot 4) —
+// et 8 px pour une boule au fond du classique. Les deux terrains avancent
+// donc pareil : c'est un réglage du GESTE, pas du terrain.
+export const AVANCE_VISEE = 0.8;
 const TEAMS = ["A", "B", "C"];
 const TEAM_COLORS = { A: "#2ba3d4", B: "#bd4f3a", C: "#7f9f78" }; // sauge
 const TEAM_NAMES = { A: "Équipe ciel", B: "Équipe rouge", C: "Équipe sauge" };
@@ -2975,12 +2981,7 @@ export default function Petanque() {
       // elle revient d'elle-même dès que le doigt bouge ou que la boule part.
       const V = viseeRef.current;
       const concentre = lancer === "donnee" && V.drag && V.cible && V.ht > 0.15;
-      // 0,8 du chemin vers la cible sur le grand terrain : à 0,5 le cercle
-      // au plus serré ne faisait que 12,6 px de large, la moitié du seuil de
-      // lisibilité (lot 4). Le terrain classique garde 0,5 — « rien ne
-      // change sur le terrain classique ».
-      const part = T.camera ? 0.8 : 0.5;
-      const viseeY = concentre ? departDe(T).y - (departDe(T).y - V.cible.y) * part : null;
+      const viseeY = concentre ? departDe(T).y - (departDe(T).y - V.cible.y) * AVANCE_VISEE : null;
       camRef.current = cameraVisee(T, corpsVus, departDe(T), camRef.current, viseeY);
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
         largeur: largeurVue, hauteur: VIEW_H, charte, depart: departDe(T),
