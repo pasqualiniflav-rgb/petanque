@@ -2393,6 +2393,17 @@ export default function Petanque() {
   const viseeRef = useRef({ cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 });
   const [viseeRev, setViseeRev] = useState(0);
   const majVisee = () => setViseeRev(n => n + 1);
+  // LE MESSAGE DU CHRONOMÈTRE a son propre état : `notice` est remis à vide
+  // par throwBoule dès qu'il démarre, et le joueur n'aurait jamais le temps
+  // de lire pourquoi sa boule est partie. Celui-ci survit au lancer.
+  const [messageChrono, setMessageChrono] = useState("");
+  const chronoTimerRef = useRef(null);
+  const direChrono = texte => {
+    clearTimeout(chronoTimerRef.current);
+    setMessageChrono(texte);
+    chronoTimerRef.current = setTimeout(() => setMessageChrono(""), 3500);
+  };
+
   // Le retour au lanceur après le coup : « Main posée », « Trop pressé » ou
   // « La main tremblait », 1,5 s, pour lui seul.
   const [retour, setRetour] = useState("");
@@ -2796,18 +2807,23 @@ export default function Petanque() {
     if (lui?.bot) return; // un bot ne se fait pas doubler par le chronomètre
     if (myTurn && ecouleMs > TEMPS_LANCER * 1000) {
       autoLancerRef.current = marque;
-      setNotice("Temps écoulé — la boule part toute seule !");
       // À la donnée, une cible posée est une intention : la boule part
       // AVEC LA VISÉE DE CET INSTANT — la cible du moment, et la
       // concentration du moment (doigt posé et immobile : la valeur de s
       // à cet instant ; doigt levé ou en mouvement : 1,7). Sans cible
       // posée, rien ne change : on lance au hasard, comme avant.
       const donnee = lancerDuChrono(lancer, viseeRef.current, coupDuTour());
-      if (donnee) throwBoule(meId, angle, power, mode, true, donnee);
-      else throwBoule(meId, hasardA, hasardP, "point", true);
+      if (donnee) {
+        // une cible posée est une intention : on le dit autrement
+        direChrono("Temps écoulé : la boule part avec ta visée");
+        throwBoule(meId, angle, power, mode, true, donnee);
+      } else {
+        direChrono("Temps écoulé — la boule part toute seule !");
+        throwBoule(meId, hasardA, hasardP, "point", true);
+      }
     } else if (!myTurn && ecouleMs > (TEMPS_LANCER + 4) * 1000) {
       autoLancerRef.current = marque;
-      setNotice(`Temps écoulé pour ${lui?.name ?? "…"} — lancer automatique !`);
+      direChrono(`Temps écoulé pour ${lui?.name ?? "…"} — lancer automatique !`);
       // Cet appareil-ci ne connaît pas la visée de l'absent — elle n'a
       // jamais quitté le sien. Il lance au hasard, comme avant.
       throwBoule(turnId, hasardA, hasardP, "point", true);
@@ -3460,7 +3476,11 @@ export default function Petanque() {
     viseeRef.current.t = performance.now();
     boucleRef.current = requestAnimationFrame(boucleVisee);
   };
-  useEffect(() => () => cancelAnimationFrame(boucleRef.current), []);
+  useEffect(() => () => {
+    cancelAnimationFrame(boucleRef.current);
+    clearTimeout(chronoTimerRef.current);
+    clearTimeout(retourTimerRef.current);
+  }, []);
   // Changer de vue, de terrain ou de tour remet la visée à zéro : la cible
   // d'un rendu n'a pas de sens dans l'autre, et surtout pas d'un tour à l'autre.
   useEffect(() => {
@@ -3991,7 +4011,7 @@ export default function Petanque() {
   // Rien n'est écrit sur le sable, et rien ne bouge le terrain : messages
   // passagers en ardoise posée sous le fronton, cri du Sud en plaque
   // posée sur le terrain — tout en position absolue.
-  const texteArdoise = notice
+  const texteArdoise = messageChrono || notice
     || (tourneeEnAttente && !(me && game.tourneePending === me.team) ? `${TEAM_NAMES[game.tourneePending]} choisit à qui offrir la tournée…` : null);
 
   const plaqueInfo = (texte, boutons) => (

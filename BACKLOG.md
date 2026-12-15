@@ -400,7 +400,7 @@ Livré dans `App.jsx` : `coupDuBot` réécrit, `simulerDonnee`, `chutePour`, `et
 
 **Signalé, non corrigé.**
 
-- Le message « Temps écoulé — la boule part toute seule ! » n'a jamais le temps de s'afficher : `throwBoule` remet la plaque à vide dès qu'il démarre. C'est le comportement d'avant, pas une régression du lot — mais il ne sert à rien en l'état.
+- ~~Le message « Temps écoulé » n'a jamais le temps de s'afficher.~~ Corrigé : il a son propre état, que `throwBoule` ne balaie pas, et tient 3,5 s — il reste donc lisible pendant que la boule part. Avec la Donnée et une cible posée il devient « **Temps écoulé : la boule part avec ta visée** » ; sinon le message d'avant est conservé. Mesuré au banc : encore affiché 2,8 s après le départ de la boule.
 - Le bot ne connaît pas encore la **pose courte volontaire** : il vise toujours une distance d'arrêt autour du cochonnet, jamais une boule à pousser ni un trou à boucher. C'était déjà vrai avant.
 - `METRES` n'a pas bougé : à juger en partie, comme convenu.
 
