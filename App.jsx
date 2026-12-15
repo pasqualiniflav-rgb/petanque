@@ -27,6 +27,15 @@ let VIEW_W = 340 + 2 * HORS_G;              // fenêtre de jeu : le terrain clas
 // halo du cochonnet, épaisseurs de trait — sortent à l'écran exactement
 // comme chez lui.
 let VIEW_H = 650;
+// LA DENSITÉ DE L'ÉCRAN. Le canvas du terrain est dessiné à cette densité,
+// comme le prototype : sa taille en pixels vaut la taille CSS × la densité,
+// et le contexte est mis à l'échelle d'autant. Tout le code de dessin
+// continue donc de raisonner en pixels CSS — seules les cotes de l'image
+// changent. Plafonnée à 2,5 : au-delà, on paie des pixels qu'aucun œil ne
+// voit. La conversion du doigt, elle, reste en pixels CSS.
+export const DENSITE_MAX = 2.5;
+let DENSITE = 1;
+export const densiteVue = () => DENSITE;
 // Bande de décor FIXE au-dessus du terrain : village, sol de la place, et la
 // bande de sable hors-jeu où se plantent les poteaux du panneau. Elle a son
 // PROPRE canvas, en pixels CSS 1:1, hors du canvas du terrain : le sol ne
@@ -40,11 +49,12 @@ const BANDE_H = 104;
 // longueur qu'on soit à deux ou à trois équipes.
 const BANDEAU_BAS = 70;
 const decorLargeur = () => VIEW_W + 120; // décor plus large : parallaxe sur le grand terrain
-export function reglerVue(w, h) {
+export function reglerVue(w, h, densite) {
   const vw = Math.max(280, Math.min(900, Math.round(w)));
   const vh = Math.max(320, Math.min(1400, Math.round(h)));
-  if (vw === VIEW_W && vh === VIEW_H) return false;
-  VIEW_W = vw; VIEW_H = vh;
+  const d = Math.min(DENSITE_MAX, Math.max(1, densite || 1));
+  if (vw === VIEW_W && vh === VIEW_H && d === DENSITE) return false;
+  VIEW_W = vw; VIEW_H = vh; DENSITE = d;
   decorCache = null; voileCache = null; // pré-rendus à la taille de la fenêtre
   return true;
 }
@@ -1790,7 +1800,8 @@ export const terrainDepuisCanvas = (T, foc, p) => {
 export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   const list = bodiesOverride || makeBodies(st);
   const START = departDe(T);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const D = DENSITE;   // le canvas est à la densité de l'écran, le dessin en CSS
+  ctx.setTransform(D, 0, 0, D, 0, 0);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
   // Caméra du grand terrain : elle suit ce qui bouge, sinon le cochonnet
@@ -1821,7 +1832,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   ctx.beginPath();
   ctx.rect(0, 0, VIEW_W, VIEW_H);
   ctx.clip();
-  ctx.setTransform(1, 0, 0, 1, -fen.x, -fen.y);
+  ctx.setTransform(D, 0, 0, D, -fen.x * D, -fen.y * D);
 
   // sable : le grain couvre toute la fenêtre, bandes hors-jeu comprises ;
   // nuances et traces ne concernent que le terrain lui-même. On ne peint
@@ -1920,7 +1931,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   }
 
   ctx.restore();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(D, 0, 0, D, 0, 0);
 
   // lumière de fin d'après-midi sur l'ensemble de la scène
   ctx.drawImage(voileLumiere(), 0, 0);
@@ -1948,7 +1959,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   // la relie au doigt pendant le réglage. Vue du lanceur SEUL — rien de tout
   // ceci n'existe dans l'état partagé, les autres ne voient que le lancer.
   if (aim && aim.donnee) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(D, 0, 0, D, 0, 0);
     dessinerVisee(ctx, aim.donnee, aim.charte, (x, y) => ({ x: x - fen.x, y: y - fen.y, k: 1 }), 1, T.L / T.metres);
   }
 
@@ -1956,7 +1967,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   // haut à droite). Elle montre TOUT le terrain et la zone du cochonnet,
   // y compris pendant la visée où la caméra, elle, reste sur le cercle.
   if (T.camera && cam) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(D, 0, 0, D, 0, 0);
     // cotes rapportées à la fenêtre : la carte tombe sur les 46 x 336 px de
     // la maquette quelle que soit l'échelle d'affichage du canvas
     const mw = Math.round(VIEW_W * (46 / 390)), mh = Math.round(VIEW_H * (336 / 636));
@@ -2031,7 +2042,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
     ctx.strokeRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
     ctx.restore();
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(D, 0, 0, D, 0, 0);
 }
 
 // ---------- Direction artistique (DESIGN.md) ----------------------
@@ -2557,7 +2568,8 @@ export default function Petanque() {
       if (bw < 10 || bh < 10) return;
       // la fenêtre interne est la boîte, au pixel CSS près : aucune mise à
       // l'échelle, donc les cotes en pixels valent ce qu'elles disent.
-      if (reglerVue(bw, bh)) setVueRev(n => n + 1);
+      const d = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+      if (reglerVue(bw, bh, d)) setVueRev(n => n + 1);
       setLargeurBande(l => (l === bw ? l : bw));
     };
     mesurer();
@@ -2836,7 +2848,7 @@ export default function Petanque() {
           const gr = gesteRenduRef.current;
           const av = Math.max(0, Math.min(1, (frames - gr.debut) / 12));
           dessinerVueJoueur(ctx, g, bodies, null, Tg, {
-            largeur: largeurVue, hauteur: VIEW_H, charte: charteRef.current,
+            largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
             traces: tracesRef.current, effets: effetsRef.current,
             mode: gr.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
@@ -3062,7 +3074,7 @@ export default function Petanque() {
       camRef.current = cameraVisee(T, corpsVus, concentre ? V.cible : null, camRef.current, dt);
       const coupVu = lancer === "donnee" ? coupDuTour() : mode;
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
-        largeur: largeurVue, hauteur: VIEW_H, charte,
+        largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte,
         couleurs: TEAM_COLORS, figures: { lanceur }, cam: camRef.current,
         traces: tracesRef.current, effets: effetsRef.current,
         mode: coupVu === "tir" ? "tir" : "point",
@@ -3376,7 +3388,7 @@ export default function Petanque() {
           camRef.current = cameraVisee(Ts, bodies, null, camRef.current, dtL);
           const av = Math.max(0, Math.min(1, frames / 12));
           dessinerVueJoueur(ctx, st, bodies, null, Ts, {
-            largeur: largeurVue, hauteur: VIEW_H, charte: charteRef.current,
+            largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
             traces: tracesRef.current, effets: effetsRef.current,
             mode: gesteRenduRef.current.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
@@ -4293,7 +4305,9 @@ export default function Petanque() {
             ...S.cadreTerrain,
             ...ivresseStyle(ivresseNiveau),
           }}>
-            <canvas ref={canvasRef} width={largeurVue} height={VIEW_H} style={S.canvas}
+            <canvas ref={canvasRef}
+              width={Math.round(largeurVue * densiteVue())} height={Math.round(VIEW_H * densiteVue())}
+              style={S.canvas}
               onPointerDown={surPointerDown} onPointerMove={surPointerMove}
               onPointerUp={surPointerUp} onPointerCancel={surPointerCancel} />
             {surimpressions}

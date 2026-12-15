@@ -520,22 +520,30 @@ Le lancer avait été jugé injouable au téléphone : la visée sautait, le cer
 
 ### Le jeu contre le prototype, mesuré
 
-Même situation, captures `captures/proto-*.png` et `captures/jeu-*.png`, mesures sur les pixels rendus et ramenées en pixels CSS.
+Même situation, captures `captures/proto-*.png` et `captures/jeu-*.png`, **les deux à la densité 2**, mesures sur les pixels rendus et ramenées en pixels CSS. Le cercle est relevé à une immobilité de **1,575 s**, où le battement de la concentration est à son minimum, donc plat : quelques millisecondes d'écart entre les deux bancs n'y changent plus rien.
 
 | Repère | prototype | jeu | écart |
 |---|---|---|---|
 | Hauteur de l'horizon | 94,7 px | 90,1 px | **4,9 %** |
-| Cochonnet, x | 192,8 | 192,5 | **0,2 %** |
-| Cochonnet, y | 316,2 | 311,5 | **1,5 %** |
+| Cochonnet, x | 192,8 | 192,8 | **0,0 %** |
+| Cochonnet, y | 316,2 | 311,2 | **1,6 %** |
 | Cochonnet, largeur | 4,0 | 4,0 | **0,0 %** |
-| Cochonnet, halo | 16,5 | 16,0 | **3,0 %** |
+| Cochonnet, halo | 16,5 | 16,5 | **0,0 %** |
 | Largeur du terrain à la hauteur du cochonnet | 223,5 | 223,0 | **0,2 %** |
-| Cercle « main posée », x | 194,8 | 194,0 | **0,4 %** |
-| Cercle « main posée », y | 303,2 | 300,0 | **1,1 %** |
-| Cercle « main posée », largeur | 33,0 | 33,0 | **0,0 %** |
-| Cercle « main posée », hauteur | 8,0 | 5,0 | **37,5 %** |
+| Cercle « main posée », x | 194,8 | 194,5 | **0,2 %** |
+| Cercle « main posée », y | 303,5 | 300,0 | **1,2 %** |
+| Cercle « main posée », largeur | 29,0 | 27,5 | **5,2 %** |
+| Cercle « main posée », hauteur | 7,0 | 7,0 | **0,0 %** |
 
-Le seul écart au-dessus de 10 % est la hauteur du cercle : 3 pixels sur une forme qui en fait huit. Sa LARGEUR tombe au pixel près et sa position à 1 % — la géométrie est donc la même ; ce qui reste est de la rastérisation. Le prototype dessine deux pixels de rendu par pixel CSS (densité de l'écran), le jeu un seul : un liseré de 2,6 px mange une part très différente d'une ellipse haute de dix pixels. **Signalé** : dessiner le canvas à la densité de l'écran, comme le prototype — c'est aussi ce qui rend l'image plus nette au téléphone. À faire avec le lot 7, qui touche au rendu.
+**Les dix repères passent sous 10 %.** La hauteur du cercle se mesure liseré compris, sur une colonne décalée où ni le piquet ni le fanion ne passent : mesurée sur le seul remplissage, elle donnait 40 % d'écart, mais elle comparait alors deux choses différentes — le liseré de 2,6 px rogne une ellipse haute de sept pixels, et la tache jaune n'est pas la même des deux côtés selon que le fanion s'y raccroche ou non.
+
+« Boule en vol » est pris **au même instant de vol des deux côtés** : 0,45 s après le départ. Côté prototype, qui intègre en temps réel, c'est une attente de 450 ms ; côté jeu, dont la physique avance d'un pas par image, c'est **exactement 27 images** — le banc gèle la livraison des images et n'en laisse passer que 27.
+
+**Deux corrections venues de ces mesures.**
+
+1. Toutes les cotes en pixels sortaient 1,147 fois trop grandes : le canvas était dessiné en 340 × 556 puis agrandi à 390 × 650. La fenêtre de jeu épouse désormais la boîte **au pixel CSS près** (`reglerVue` remplace `reglerLargeurVue`).
+2. Le canvas du terrain est maintenant dessiné **à la densité de l'écran**, comme le prototype : sa taille en pixels vaut la taille CSS × la densité (plafonnée à 2,5) et le contexte est mis à l'échelle d'autant, si bien que tout le code de dessin continue de raisonner en pixels CSS. La conversion du doigt, elle, reste en pixels CSS. L'image est du même coup aussi nette que celle du prototype.
+3. Le piquet et son fanion sont devenus de **vrais objets du monde** — 0,45 m de haut, fanion à 0,38 m et 0,16 m sur le côté, comme le prototype — au lieu d'un repère de 26 pixels. La vue du dessus garde son repère en pixels : vue d'en haut, un piquet vertical ne se verrait pas.
 
 **Une correction venue de cette mesure.** Au premier relevé, toutes les cotes en pixels sortaient 1,147 fois trop grandes (halo du cochonnet 19,5 px contre 16,5, rayon minimal des boules, épaisseurs de trait) : le canvas était dessiné en 340 × 556 puis agrandi à 390 × 650. La fenêtre de jeu épouse désormais la boîte du terrain **au pixel CSS près** (`reglerVue` remplace `reglerLargeurVue`), et les cotes du prototype valent ce qu'elles disent. C'est ce qui a fait passer le halo de 18 % d'écart à 3 %, et la largeur du cercle de 2,7 % à 0.
 
@@ -550,7 +558,6 @@ Le seul écart au-dessus de 10 % est la hauteur du cercle : 3 pixels sur une for
 ### Signalé, non corrigé
 
 - **Le décor du village n'est pas repris** : le jeu dessine le ciel, les collines et la place, pas les façades, les platanes ni les fanions du prototype. La mission du lot 6 énumère le décor DU TERRAIN (sable, cailloux, lignes, cercle de lancer, ombres, traces), et le lot 7 remplace sol et décor par le « Décor enrichi ». Le refaire ici serait jeté dans la foulée. **À arbitrer si l'écart gêne à l'essai.**
-- **Le canvas est dessiné à un pixel par pixel CSS**, là où le prototype en met deux (voir plus haut).
 - **La hauteur de la boule en vol est reconstruite**, pas transportée : le moteur ne porte pas de hauteur et le lot 1 interdit d'ajouter un champ à l'état partagé. On la déduit de la distance déjà parcourue, de ce qu'il reste de vol et de la vitesse — une parabole, pas la trajectoire exacte du prototype.
 - **La secousse de la plombée** se déclenche sur `atterrit < 0,6`, qui distingue nettement la plombée (0,25) de la demi-portée (2,5) et de la roulette (3,0) : le corps ne dit pas quel coup l'a lancé, et on ne lui ajoute pas de champ.
 

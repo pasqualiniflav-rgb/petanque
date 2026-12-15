@@ -38,9 +38,35 @@ window.BANC = {
 (() => {
   const file = [];
   const ch = new MessageChannel();
-  ch.port1.onmessage = () => { const f = file.shift(); if (f) { try { f(performance.now()); } catch (e) {} } };
-  let id = 1;
+  let id = 1, derniere = 0;
   const vivants = new Set();
+  // `cadence` : l'intervalle minimal entre deux images. À 0, le banc tourne
+  // aussi vite qu'il peut — c'est ce qu'on veut pour poser une visée. À
+  // 16,67 ms, il tourne à 60 images par seconde RÉELLES : la physique du
+  // jeu avance d'un pas par image, donc le vol dure alors le temps qu'il
+  // durerait sur un téléphone. Indispensable pour comparer un instant de
+  // vol avec le prototype, qui intègre, lui, en temps réel.
+  window.BANC_CADENCE = 0;
+  // `BANC_IMAGES` : combien d'images il reste à livrer. À null, le banc
+  // tourne librement. À 0, le jeu est gelé — ses minuteries continuent,
+  // mais sa boucle n'avance plus d'un pas. C'est ce qui permet de capturer
+  // un instant de vol EXACT : la physique du jeu avance d'un pas par
+  // image, donc N images valent N/60 de seconde de vol.
+  window.BANC_IMAGES = null;
+  const servir = () => {
+    const t = performance.now();
+    if (BANC_CADENCE && t - derniere < BANC_CADENCE) { setTimeout(() => ch.port2.postMessage(0), 1); return; }
+    if (window.BANC_IMAGES !== null) {
+      if (window.BANC_IMAGES <= 0) return;      // gelé : on ne livre plus
+      window.BANC_IMAGES--;
+    }
+    derniere = t;
+    const f = file.shift();
+    if (f) { try { f(t); } catch (e) {} }
+  };
+  // relancer la livraison quand on dégèle
+  window.BANC_RELANCER = () => { for (let i = 0; i < 4; i++) setTimeout(() => ch.port2.postMessage(0), 0); };
+  ch.port1.onmessage = servir;
   window.requestAnimationFrame = fn => {
     const n = id++;
     vivants.add(n);

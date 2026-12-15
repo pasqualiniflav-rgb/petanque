@@ -446,7 +446,11 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   const { largeur, hauteur, charte, figures, couleurs } = opts;
   const C = charteDe(charte);
   const v = vueDe(T, largeur, hauteur, opts.cam);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // Le canvas est dessiné à la densité de l'écran, comme le prototype : on
+  // met le contexte à l'échelle une fois, et tout le reste du dessin
+  // continue de raisonner en pixels CSS.
+  const d = opts.densite || 1;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, largeur, hauteur);
 
   dessinerDecor(ctx, v, C, largeur, hauteur);
@@ -455,7 +459,9 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   // la visée se pose sur le sable, sous les boules
   if (aim && aim.donnee && aim.donnee.cible) {
     const s = projeter(v, T, aim.donnee.cible.x, aim.donnee.cible.y);
-    dessinerVisee(ctx, aim.donnee, charte, (x, y) => projeter(v, T, x, y), s ? grossi(s.z) : 1);
+    dessinerVisee(ctx, aim.donnee, charte, (x, y) => projeter(v, T, x, y),
+      s ? grossi(s.z) : 1, v.pm,
+      (x, y, h, cote) => projeter(v, T, x + (cote || 0) * v.pm, y, h));
   }
 
   // les corps, du plus loin au plus près
@@ -511,7 +517,12 @@ function polygoneTerrain(ctx, versEcran, pts) {
   return true;
 }
 
-export function dessinerVisee(ctx, d, charte, versEcran, grossir, pm) {
+// `enHauteur(x, y, h)` : la même conversion, mais pour un point élevé de
+// `h` mètres. La vue joueur la fournit — le piquet et son fanion y sont
+// alors de vrais objets du monde, hauts de 0,45 m, comme dans le
+// prototype. La vue du dessus ne la fournit pas : vue d'en haut, un piquet
+// vertical ne se verrait pas, et c'est un repère en pixels qui le remplace.
+export function dessinerVisee(ctx, d, charte, versEcran, grossir, pm, enHauteur) {
   if (!d || !d.cible) return;
   const C = charteDe(charte), D = C.donnee, cib = d.cible;
   const c = versEcran(cib.x, cib.y);
@@ -552,15 +563,32 @@ export function dessinerVisee(ctx, d, charte, versEcran, grossir, pm) {
   // LE PIQUET ET SON FANION, dessinés en dernier : ils doivent se voir
   // au-dessus du doigt, c'est tout l'intérêt de poser la cible plus haut.
   // (Pas de fil vers le doigt : écart décidé par Flavio le 15 décembre.)
-  const h = 26 * k * G, l = 9 * k * G;
   ctx.lineWidth = 2; ctx.strokeStyle = D.piquet;
-  ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y - h); ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(c.x, c.y - h);
-  ctx.lineTo(c.x + l, c.y - h + l * 0.55);
-  ctx.lineTo(c.x, c.y - h + l * 0.9);
-  ctx.closePath();
-  ctx.fillStyle = D.fanion; ctx.fill();
-  ctx.lineWidth = 1.5; ctx.stroke();
+  if (enHauteur) {
+    // de vrais objets du monde : 0,45 m de haut, fanion à 0,38 m et
+    // 0,16 m sur le côté, comme le prototype
+    const haut = enHauteur(cib.x, cib.y, 0.45);
+    const bout = enHauteur(cib.x, cib.y, 0.38, 0.16);
+    if (haut && bout) {
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(haut.x, haut.y); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(haut.x, haut.y);
+      ctx.lineTo(bout.x, bout.y);
+      ctx.lineTo(haut.x, haut.y + (bout.x - haut.x) * 0.8 + 2);
+      ctx.closePath();
+      ctx.fillStyle = D.fanion; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  } else {
+    const h = 26 * k * G, l = 9 * k * G;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y - h); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y - h);
+    ctx.lineTo(c.x + l, c.y - h + l * 0.55);
+    ctx.lineTo(c.x, c.y - h + l * 0.9);
+    ctx.closePath();
+    ctx.fillStyle = D.fanion; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.stroke();
+  }
   ctx.restore();
 }
