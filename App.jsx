@@ -394,12 +394,14 @@ const POSES_DONNEE = {
 };
 // Les quatre coups, plus le cochonnet qui emprunte la trajectoire de la
 // demi-portée. `disp` est le facteur de dispersion en profondeur.
+// `court` : le libellé du bouton. « Demi-portée » ne tient pas en 14 px sur
+// un quart de rangée en 360 px — et les boutons de jeu gardent leur typo.
 export const COUPS_DONNEE = {
-  roulette: { nom: "Roulette",    theta: 6 * DEG,  pose: "accroupi", disp: 1.4 },
-  demi:     { nom: "Demi-portée", theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
-  plombee:  { nom: "Plombée",     theta: 60 * DEG, pose: "accroupi", disp: 2.1 },
-  tir:      { nom: "Tir",         theta: 26 * DEG, pose: "debout",   disp: 1.4 },
-  coch:     { nom: "Cochonnet",   theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
+  roulette: { nom: "Roulette",    court: "Roulette", theta: 6 * DEG,  pose: "accroupi", disp: 1.4 },
+  demi:     { nom: "Demi-portée", court: "Demi",     theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
+  plombee:  { nom: "Plombée",     court: "Plombée",  theta: 60 * DEG, pose: "accroupi", disp: 2.1 },
+  tir:      { nom: "Tir",         court: "Tir",      theta: 26 * DEG, pose: "debout",   disp: 1.4 },
+  coch:     { nom: "Cochonnet",   court: "Cochonnet", theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
 };
 export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
 
@@ -1810,6 +1812,24 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
       ctx.lineTo(mx + (START.x + Math.sin(rad) * T.L * 0.08) * sx,
                  my + (START.y - Math.cos(rad) * T.L * 0.08) * sy);
       ctx.stroke();
+    }
+    // LA CIBLE DE LA DONNÉE, sur la carte : sur un terrain où la caméra suit
+    // la cible, c'est le seul endroit qui montre où elle est dans le terrain
+    // entier. Dessinée depuis la visée LOCALE, comme le reste — rien n'en
+    // part, et un spectateur n'a pas d'objet de visée du tout.
+    if (aim && aim.donnee && aim.donnee.cible) {
+      const D = charteDe(aim.charte).donnee;
+      const tx = mx + aim.donnee.cible.x * sx, ty = my + aim.donnee.cible.y * sy;
+      ctx.beginPath(); ctx.arc(tx, ty, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = D.fanion; ctx.fill();
+      ctx.strokeStyle = D.piquet; ctx.lineWidth = 1.4; ctx.stroke();
+      // la ligne du cercle à la cible : la donnée se lit d'un coup d'œil
+      ctx.save();
+      ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = D.piquet;
+      ctx.beginPath();
+      ctx.moveTo(mx + START.x * sx, my + START.y * sy); ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.restore();
     }
     // le cercle de lancer, pour savoir où l'on se tient
     ctx.strokeStyle = "rgba(255,240,214,0.5)"; ctx.lineWidth = 1;
@@ -3978,7 +3998,7 @@ export default function Petanque() {
                 ORDRE_COUPS.map(c => (
                   <button key={c} className={(coup === c ? "bp" : "bs") + " bj"} disabled={!peutLancer}
                           style={S.boutonCoup} onClick={() => setCoup(c)}>
-                    {COUPS_DONNEE[c].nom.toUpperCase()}
+                    {COUPS_DONNEE[c].court.toUpperCase()}
                   </button>
                 ))
               ) : (
@@ -4177,10 +4197,10 @@ const styles = {
   // vertical — le terrain descend jusqu'à elle (cotes de maquette-jeu.html)
   commandes: { display: "flex", flexDirection: "column", gap: 4, padding: "0 6px", boxSizing: "border-box", flexShrink: 0, justifyContent: "center", background: "#232919" },
   boutonJeu: { flex: 1, height: 38, minHeight: 38, padding: "0 8px", fontSize: 14, letterSpacing: 1.5 },
-  // Quatre coups au lieu de deux : à 390 px il reste 77 px par bouton une fois
-  // l'engrenage et les gouttières retirés. « DEMI-PORTÉE » n'y tient pas en
-  // 14 px, la typo descend donc à 11 px — même hauteur, même zone de tap.
-  boutonCoup: { flex: 1, height: 38, minHeight: 38, padding: "0 2px", fontSize: 11, letterSpacing: 0.2 },
+  // Quatre coups au lieu de deux : à 360 px il reste 71,5 px par bouton une
+  // fois l'engrenage et les gouttières retirés. La typo reste celle des
+  // boutons de jeu (14 px) ; c'est le libellé qui raccourcit — DEMI.
+  boutonCoup: { flex: 1, height: 38, minHeight: 38, padding: "0 4px", fontSize: 14, letterSpacing: 1 },
   // Phase cochonnet à la donnée : la place du bouton devient une plaque qui
   // ne se clique pas. Même hauteur, pour que la rangée ne bouge pas d'un pixel.
   plaquePose: {
