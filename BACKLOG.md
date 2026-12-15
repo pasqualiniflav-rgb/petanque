@@ -335,7 +335,7 @@ Prix payé : la chute du tir est courte d'au plus **8,04 px en classique et 2,45
 
 **Portées qui sortent du terrain** (signalées, comme demandé). La roulette se pose court : au-delà de 2 m de chute en classique, et de 2 m en long, elle finit hors du terrain — c'est voulu. La demi-portée sort aussi en classique au-delà de 6 m de chute (304 px de roulé à 8 m) : avec 37,1 px/m, les 13,19 m utiles du classique se consomment vite. Le jeu reste jouable puisque le joueur pose la **chute**, pas l'arrêt : la demi-portée couvre la zone du cochonnet (170 à 421 px) avec des chutes de 3,1 à 6,0 m. Le cochonnet, lui, couvre toute sa zone légale : **174 à 484 px** en classique (légal : 170 à 255), **1 400 à 2 714 px** en long (légal : 1 400 à 2 100).
 
-**Non mesuré.** La plombée n'a aucun roulé mesurable en classique (0 à 28 px, sous la perte au seuil d'arrêt) : on vérifie qu'elle tombe juste et ne roule presque pas, pas la valeur exacte du roulé. Les trois `metres` ne sont confirmés que par le calcul ; leur jouabilité réelle se jugera manette en main, au lot 2.
+**Non mesuré.** La plombée n'a aucun roulé mesurable en classique (0 à 28 px, sous la perte au seuil d'arrêt) : on vérifie qu'elle tombe juste et ne roule presque pas, pas la valeur exacte du roulé. Les deux `metres` ne sont confirmés que par le calcul ; leur jouabilité réelle se jugera manette en main, au lot 2.
 
 **Reste au lot 2** : l'exception de DESIGN.md §6 (la cible et le cercle s'affichent au lanceur seul, aucune jauge de force) n'est pas encore écrite — elle décrit un dessin qui n'existe pas avant le lot 2. Le retrait des curseurs aussi.
 
