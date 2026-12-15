@@ -1,0 +1,221 @@
+# Ordre de mission : le lancer à la donnée
+
+Version du 15 décembre 2026
+
+## Contexte et périmètre
+
+Le lancer actuel, la fronde (tirer vers l'arrière : l'angle donne la direction, la longueur la force), est remplacé par défaut par le lancer à la donnée, validé sur prototype. Le joueur ne règle plus de force. Il pose l'endroit où la boule doit tomber, choisit la hauteur du coup, garde le doigt immobile pour se concentrer, et lève le doigt pour lancer. Le jeu calcule la vitesse qui envoie la boule sur ce point, à la dispersion près. Ensuite la boule roule selon le coup choisi : beaucoup en roulette, presque pas en plombée.
+
+Ce qui est ajouté :
+
+- Le lancer à la donnée, pour les boules et pour le cochonnet, dans les deux vues (dessus et joueur).
+- Quatre coups à la place de Pointer et Tirer : Roulette, Demi-portée, Plombée, Tir.
+- Un réglage local « Lancer : Donnée / Fronde », Donnée par défaut. La fronde reste le temps de comparer en vraie partie.
+- Des bots qui jouent à la donnée.
+
+Ce qui est retiré : le mode « curseurs » (le réglage, son interface et la clé `petanque.curseurs`).
+
+Ce qui n'est pas touché :
+
+- La fronde elle-même, quand elle est choisie en réglage : même geste, même corps lancé, même résultat au bit près.
+- Les règles : calcul des points, fin de mène, fin de partie, cochonnet trop court (`cochMin`), boules mortes.
+- Le protocole de synchronisation. Le lancer part toujours dans l'annonce existante (`replay.thrown`). Aucun nouveau champ dans l'état partagé.
+- Les tournées, l'ivresse, la pause, les cris.
+
+Références :
+
+- Prototype : https://claude.ai/artifact/W3xAX39MSZEw84cLn2y9b2, lancer « La Donnée v2 » (adresse terminée par `#donnee2`). Le même fichier est livré avec cette mission : `maquette-lancer-donnee.html`, à ouvrir avec `#donnee2`. Il fait foi pour le geste, le cercle et les textes. Sa physique 3D en mètres est une référence de calibrage, pas du code à reprendre.
+- Les autres lancers de ce fichier (L'Élan, La Fronde à l'aiguille, Le Bras, La Donnée v1) sont écartés. N'en rien reprendre.
+
+## Règles de cadrage
+
+Ces règles priment sur toute interprétation du prototype. En cas de doute, appliquer la règle et signaler l'écart plutôt que trancher seul.
+
+1. **Portrait mobile 390 × 844.** Tout se vérifie en 390 px et en 360 px de large, sur les deux terrains.
+2. **La visée ne sort pas de l'appareil.** Cible, cercle, état de concentration : rien n'est écrit dans Firebase. Les autres joueurs ne voient que le lancer. Seul le corps lancé part, dans l'annonce qui existe déjà.
+3. **Le hasard reste hors de la simulation.** Le point de chute est tiré une seule fois, sur l'appareil du lanceur, au moment du lancer, comme le bruit angulaire aujourd'hui. Ensuite tout est déterministe : les autres appareils rejouent le corps reçu.
+4. **La physique reste en unités du terrain.** La cible est convertie en coordonnées terrain à la frontière de l'interface. Aucune coordonnée écran ne descend dans le moteur.
+5. **Aucune régression.** Avec la Fronde choisie, le jeu se comporte exactement comme aujourd'hui. Les corps existants (pointé, tir, cochonnet à la fronde) traversent `stepPhysics` au bit près comme avant, et tous les tests existants passent sans toucher à leurs références.
+6. **Les couleurs passent par les chartes.** Les couleurs de la cible et du cercle sont déclarées dans `chartes.js`, pour les deux chartes. Aucune valeur en dur dans `App.jsx` ou `vuejoueur.js`.
+7. **Plancher tactile 44 px.** Refus motivé si une contrainte de place semble l'imposer, jamais un passage en dessous décidé en silence.
+8. **Pas de toast noir.** Tout message est une plaque émaillée (DESIGN.md).
+
+Les lots se livrent dans l'ordre. Chacun se termine par ses preuves.
+
+## Lot 1 : le moteur du lancer à la donnée
+
+Des fonctions pures et leurs tests. Aucune interface dans ce lot.
+
+### Deux échelles
+
+Le prototype raisonne en mètres sur un terrain réaliste. Le jeu raisonne en pixels, et son terrain classique est compressé : ses boules sont très grossies par rapport à sa longueur. On garde donc deux échelles :
+
+- **Les distances suivent le terrain.** Un mètre du prototype vaut `T.L / T.metres` pixels. Ajouter `metres` à chaque terrain dans `TERRAINS`. Proposition : `classique: 14`, `long: 10`. Les confirmer avec la table de calibrage ci-dessous, et signaler toute portée qui sortirait du terrain.
+- **La précision suit la taille des boules.** La dispersion s'exprime en rayons de boule (`R_BOULE`). Ainsi le rapport entre le cercle et la boule reste celui du prototype, quel que soit le terrain.
+
+### Le corps lancé
+
+Ajouter `corpsDonnee(T, coup, point, sup)` à côté de `corpsLance`, avec `coup` parmi `roulette`, `demi`, `plombee`, `tir`, `coch`, et `point` le point de chute déjà tiré, en coordonnées terrain. Elle rend un corps au même format que `corpsLance` : départ `departDe(T)`, direction vers le point, `air` égal à la distance jusqu'au point de chute.
+
+- **Roulette, demi-portée, plombée.** En vol, la vitesse vaut `air` divisé par le nombre d'images du vol (durée de vol du prototype × 60). À l'atterrissage, la vitesse est multipliée par `atterrit`, calculé pour que le roulé après la chute égale celui du prototype, converti à l'échelle : vitesse de roulé = roulé × (1 − muRoll) / muRoll, puis `atterrit` = vitesse de roulé / vitesse en vol.
+- **Tir.** Comme le tir actuel : `tir: true`, vitesse `vTir`, morsure du sable `T.amorti`, dérapage après un choc. Seul `air` change : il vaut la distance au point de chute. Une donnée posée sur une boule donne donc un tir au fer.
+- **Cochonnet.** Trajectoire de demi-portée, roulé multiplié par `T.cochVif`, masse et rayon du cochonnet. `cochMin` s'applique comme aujourd'hui.
+
+### Une seule retouche de `stepPhysics`
+
+Généraliser la morsure d'atterrissage du tir : un corps peut porter son propre multiplicateur `atterrit`. S'il est absent, rien ne change (`T.amorti` pour le tir, rien pour le reste). Rien d'autre ne bouge dans `stepPhysics`.
+
+### Formules de référence (prototype)
+
+Pour une distance de chute D en mètres et un coup donné :
+
+- Angle de départ θ : roulette 6°, demi-portée 32°, plombée 60°, tir 26°.
+- Main : épaule à 0,98 m (accroupi) ou 1,40 m (debout, pour le tir), bras de 0,60 m ou 0,68 m, épaule avancée de 0,13 m ou 0,08 m. Hauteur de la main = épaule − bras × cos θ ; avancée = avancée de l'épaule + bras × sin θ.
+- Dh = D − avancée de la main ; chute = hauteur de la main − 0,045.
+- v = √( g × Dh² / (2 × cos²θ × (Dh × tan θ + chute)) ), avec g = 9,81.
+- Durée de vol = Dh / (v × cos θ). Vitesse verticale à l'arrivée = v × sin θ − g × durée ; β, l'angle d'arrivée, en découle.
+- Vitesse horizontale après la chute = v × cos θ × (1 − 0,9 × sin²β) ; roulé = vitesse² / (2 × 1,55).
+
+Une table par coup (distance → durée de vol, roulé), calculée une fois au chargement, convient. Elle doit être identique sur tous les appareils.
+
+### Table de calibrage (prototype, en mètres)
+
+| D | Roulette : vol / roulé | Demi-portée : vol / roulé | Plombée : vol / roulé |
+| --- | --- | --- | --- |
+| 1 m | 0,29 s / 0,81 m | 0,40 s / 0,04 m | 0,50 s / 0,00 m |
+| 2 m | 0,33 s / 6,77 m | 0,53 s / 0,62 m | 0,78 s / 0,04 m |
+| 3 m | 0,36 s / 16,1 m | 0,64 s / 1,65 m | 0,98 s / 0,11 m |
+| 4 m | 0,39 s / 27,1 m | 0,73 s / 2,85 m | 1,15 s / 0,19 m |
+| 6 m | 0,44 s / 51,6 m | 0,89 s / 5,46 m | 1,42 s / 0,37 m |
+| 8 m | 0,49 s / 78,0 m | 1,02 s / 8,18 m | 1,65 s / 0,55 m |
+| 10 m | 0,53 s / 105 m | 1,14 s / 10,9 m | 1,85 s / 0,74 m |
+
+Une roulette posée à plus de 2 m sort du terrain : c'est voulu, la roulette se pose court.
+
+### La dispersion
+
+`dispersion(T, distancePx, coup, s)` rend les deux demi-axes de l'ellipse, en pixels :
+
+- Latéral = (1,33 + 0,4 × Dm) × s × R_BOULE, où Dm est la distance de la cible au cercle de lancer en mètres du prototype.
+- En profondeur = latéral × facteur du coup : roulette 1,4 ; demi-portée 1,7 ; plombée 2,1 ; tir 1,4 ; cochonnet 1,7.
+- La concentration s dépend du temps d'immobilité t : de 1,7 à 0,55 en 1,3 s (courbe smoothstep), palier à 0,55 jusqu'à 2,4 s, puis de 0,55 à 1,95 jusqu'à 4,6 s. Le tout est multiplié par (1 + 0,2 × sin(2π × t / 0,9)).
+- Le tirage se fait uniformément dans l'ellipse (rayon √u), grand axe le long de la direction du lancer. Il est fait par l'appelant avec `Math.random`, jamais dans la simulation.
+
+### Preuves du lot 1
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Les corps existants n'ont pas bougé | tous les tests existants passent, `portees-reference.json` intact |
+| La boule tombe là où on l'a visée | `tests/donnee.js` : pour chaque coup et chaque distance de la table, sans dispersion, écart entre chute visée et chute réelle ≤ 1 px |
+| Le roulé suit le prototype | même test : roulé mesuré contre la table convertie, ±5 % (les roulés de moins de 10 px sont hors tolérance, à cause du seuil d'arrêt) |
+| La durée de vol suit le prototype | nombre d'images en vol = durée × 60, à une image près |
+| Le tir au fer chasse | donnée posée sur une boule adverse, sans dispersion : la boule frappée part, sur les deux terrains |
+| Déterminisme | deux simulations du même corps : résultat identique au bit près |
+| Dispersion | 10 000 tirages : 100 % dans l'ellipse, moyenne au centre à 2 % près |
+
+## Lot 2 : le geste, dans les deux vues
+
+### Le déroulé, identique au prototype
+
+1. Le joueur pose le doigt un peu sous l'endroit visé : la cible apparaît 84 px CSS au-dessus du point de contact. Un fil pointillé relie la cible au bout du doigt pendant le réglage.
+2. Il glisse pour ajuster. Une fois la cible posée, un nouveau toucher n'importe où l'ajuste en relatif : elle garde son écart avec le doigt au lieu de sauter dessous.
+3. Il garde le doigt immobile, c'est-à-dire à moins de 7 px du point où il s'est arrêté : le cercle se resserre. Au-delà de 7 px, la concentration repart de zéro.
+4. Il lève le doigt : la boule part, si le doigt est resté immobile au moins 0,25 s. Sinon, la cible reste posée et rien ne part. Un simple tap pose donc la cible sans lancer.
+
+La conversion du doigt en point du terrain se fait toujours dans la vue de visée au repos, même quand la caméra zoome.
+
+### La rangée de boutons
+
+- Quatre boutons à la place de POINTER et TIRER : ROULETTE, DEMI-PORTÉE, PLOMBÉE, TIR. Même hauteur que la rangée actuelle, 44 px minimum. Choix par défaut : Demi-portée. Changer de coup pendant la visée garde la cible.
+- Phase cochonnet : la place du bouton « LANCER LE COCHONNET » devient une plaque non cliquable « Pose le cochonnet », de même hauteur. Le cochonnet se lance au même geste.
+- Ligne d'aide sous les boutons, qui suit l'état : « Pose le doigt sous l'endroit visé », « Ajuste, puis ne bouge plus », « Ne bouge plus… », « Main posée : lève le doigt », « La main tremble », « Touche, ne bouge plus, puis lève le doigt ». Elle ne doit pas agrandir la rangée : si le budget vertical de DESIGN.md §5 ter ne le permet pas, l'afficher en plaque discrète en bas du terrain, et le signaler.
+- En vue joueur, le geste de la figure suit le coup : `tir` pour le tir, `point` pour les trois autres.
+
+### Le dessin, dans les deux rendus
+
+Étendre l'objet de visée passé à `drawField` et `dessinerVueJoueur` avec la cible, le cercle (ses deux demi-axes et son état) et la position du doigt pendant le réglage.
+
+- La cible : un anneau pointillé crème, un piquet et son fanion jaune pastis, visibles au-dessus du doigt.
+- Le cercle, en quatre états :
+  - le doigt bouge : grand cercle, pointillé bleu nuit pâle ;
+  - il se resserre : pointillé bleu nuit ;
+  - main posée (s < 0,75) : rempli de jaune pastis, trait bleu nuit plein ;
+  - la main tremble : pointillé rouge garance.
+- En mode Donnée, le repère de direction actuel disparaît.
+
+### Doigt → terrain
+
+- Vue du dessus : l'inverse de la fenêtre de `drawField`, à partir de `posCanvas`.
+- Vue joueur : écrire `deprojeter(v, T, x, y)` dans `vuejoueur.js`, l'inverse exact de `projeter`.
+
+### La caméra pendant la visée
+
+- Vue joueur : pendant la concentration (doigt immobile depuis plus de 0,15 s), la caméra avance en douceur vers la cible. Elle revient dès que le doigt bouge ou que la boule part.
+- Vue du dessus, terrain classique : pas de zoom.
+- Vue du dessus, terrain long : la caméra de visée se cale sur la cible, ou sur le cochonnet tant qu'aucune cible n'est posée. Elle se recentre quand le doigt se lève, jamais pendant le geste. Pendant un geste, la conversion utilise la caméra figée au moment où le doigt s'est posé. C'est un écart assumé avec la décision « visée recentrée sur le cercle de lancer », qui valait pour la fronde.
+
+### Le retour au lanceur
+
+Après le lancer, le lanceur seul voit « Main posée », « Trop pressé » ou « La main tremblait », en plaque émaillée, pendant 1,5 s.
+
+### Réglage et curseurs
+
+- Réglage local `petanque.lancer` (`donnee` ou `fronde`), Donnée par défaut, rangé avec les réglages de vue et de charte. Le changer n'écrit rien dans l'état partagé.
+- Retirer les curseurs : le réglage, l'interface, la clé `petanque.curseurs`.
+
+### Preuves du lot 2
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Rien de la visée ne part | diff des sites d'écriture Firebase avec le commit de départ : identiques ; aucune écriture pendant une visée (journal) |
+| Les autres ne voient rien | deux clients côte à côte : pendant la visée de A, l'écran de B ne montre ni cible ni cercle |
+| Le geste suit la maquette | captures 390 × 844 des quatre états du cercle, dans les deux vues |
+| Le doigt ne cache pas la cible | capture avec le point de contact marqué : cible au moins 80 px au-dessus |
+| Un tap ne lance pas | test du gestionnaire : immobile moins de 0,25 s, puis levé → cible posée, aucun lancer |
+| L'inverse de la projection est exact | `deprojeter(projeter(p)) = p` à 0,5 px près sur 1 000 points, deux terrains |
+| La fronde est intacte | réglage Fronde : même corps lancé qu'au commit de départ pour 50 gestes rejoués |
+| Les curseurs sont partis | `grep curseurs` : 0 occurrence |
+| Cibles tactiles | les quatre boutons mesurés à 44 px ou plus |
+| Aucune fuite de charte | grep des couleurs ivoire dans `App.jsx` et `vuejoueur.js` : 0 occurrence |
+
+## Lot 3 : le chrono et les bots
+
+### Le chrono
+
+- Temps écoulé, cible posée : la boule part avec la visée de cet instant, c'est-à-dire la cible et la concentration du moment. Doigt posé et immobile : la valeur de s à cet instant. Doigt levé ou en mouvement : s = 1,7.
+- Temps écoulé sans cible posée : lancer au hasard, comme aujourd'hui.
+- Lancer automatique exécuté par un autre appareil (joueur absent, 4 s de grâce) : cet appareil ne connaît pas la visée, il lance au hasard comme aujourd'hui.
+
+### Les bots
+
+- Les bots jouent toujours à la donnée, quel que soit le réglage de l'appareil qui les héberge.
+- Ils cherchent comme aujourd'hui (essais simulés, meilleure note), mais sur un couple (coup, point de chute) : des points le long de la ligne qui va du cercle au cochonnet, et vers les boules adverses pour le tir, à plusieurs distances par coup, avec des décalages latéraux. Le coût de calcul reste dans l'enveloppe actuelle, sur les deux terrains (le grand terrain cherche moins large).
+- Ensuite leur main tremble avec une concentration fixe : Fanny s = 1,5 ; Pointeur s = 0,8 ; Fada s = 0,55.
+- Fanny ne tire pas, comme aujourd'hui.
+
+### Preuves du lot 3
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Les niveaux se distinguent | `tests/bots.js` adapté : 200 mènes par niveau et par terrain ; distance moyenne au cochonnet Fada < Pointeur < Fanny |
+| Le bot ne fige pas l'appareil | temps de réflexion par coup mesuré, inférieur ou égal à l'actuel, sur les deux terrains |
+| Le chrono lance la visée du moment | test : cible posée, temps écoulé → corps lancé vers la cible, dispersion à la valeur de s attendue |
+| Sans cible, rien ne change | test : temps écoulé sans cible → même lancer au hasard qu'aujourd'hui |
+
+## Lot 4 : terrain long, vérification
+
+- Captures 390 × 844, cochonnet à 9 ou 10 m, dans les deux vues : cible posée, cercle au plus serré, cercle qui tremble, et une roulette posée court (près du cercle de lancer).
+- Mesurer à l'écran la largeur du cercle au plus serré et le diamètre d'une boule à la même distance. Seuil de lisibilité proposé : au moins 24 px pour le cercle.
+- Signaler ce qui ne se lit pas ou ne se pose pas bien, sans corriger seul. Des propositions sont bienvenues.
+
+## Documentation
+
+- DESIGN.md §6 : ajouter l'exception « Lancer à la donnée : la cible et le cercle de précision s'affichent pendant la visée, au lanceur seul. Aucune jauge de force. » La règle actuelle reste valable pour la fronde.
+- BUILD.md : la commande de `tests/donnee.js`.
+- BACKLOG.md : une section par lot avec son tableau de preuves, comme pour les lots précédents. Écarts et points non mesurés signalés.
+
+## Hors de cette mission
+
+- Rendre le point visé plus discret : piste notée, rien à faire pour l'instant.
+- Retirer la fronde : mission suivante, après comparaison en vraie partie.
+- Nouveaux sons ou vibrations.
