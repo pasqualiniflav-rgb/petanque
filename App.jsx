@@ -74,6 +74,11 @@ export const TERRAINS = {
     nom: "Classique", W: 340, L: 520,
     camera: false, subSteps: 2, stopSeuil: 0.2,
     muRoll: 0.9687, angleMax: 25,
+    // Échelle du lancer à la donnée : un mètre du prototype vaut L/metres
+    // pixels. Le terrain classique est compressé (ses boules sont très
+    // grossies par rapport à sa longueur), d'où deux échelles — les
+    // distances suivent le terrain, la précision suit R_BOULE.
+    metres: 14,
     vPoint: p => (2.9 + (p / 100) * 4.6) * 2.2,
     // Atterrissage : la boule tirée mord le sable UNE FOIS en touchant terre
     // (amorti), puis elle roule comme un pointé (muRoll). Le dérapage d'un
@@ -91,6 +96,7 @@ export const TERRAINS = {
     nom: "Long 10 m", W: 640, L: 2750,
     camera: true, subSteps: 12, stopSeuil: 0.34,
     muRoll: 0.9582, angleMax: 8,
+    metres: 10,
     vPoint: p => (12 + (p / 100) * 58) * 1.7,
     vTir: 37.4, amorti: 0.215, airMin: 100, tirAjust: 0.985,
     cochMin: 1400, skidSeuil: 20.4, skidMu: 0.78,
@@ -321,6 +327,150 @@ export function corpsLance(T, genre, puissance, rad, sup) {
            kind: coch ? "coch" : "boule", air: vol * portee, vx: dx * v, vy: dy * v, ...sup };
 }
 
+// ---------- Le lancer à la donnée ---------------------------------
+// Le joueur ne règle plus de force : il pose l'endroit où la boule doit
+// tomber et choisit la hauteur du coup. On calcule la vitesse qui l'y
+// envoie, puis la boule roule selon le coup — beaucoup en roulette,
+// presque pas en plombée.
+//
+// DEUX ÉCHELLES. Le prototype raisonne en mètres sur un terrain réaliste ;
+// le jeu raisonne en pixels sur un terrain compressé, aux boules très
+// grossies. Les DISTANCES suivent donc le terrain (un mètre du prototype
+// vaut T.L/T.metres pixels) et la PRÉCISION suit la taille des boules
+// (la dispersion s'exprime en rayons de boule) : ainsi le rapport entre
+// le cercle de précision et la boule reste celui du prototype, quel que
+// soit le terrain.
+export const pxParMetre = T => T.L / T.metres;
+
+const G_PROTO = 9.81;          // pesanteur du prototype (m/s²)
+const R_PROTO = 0.045;         // rayon de la boule du prototype (m)
+const DEC_PROTO = 1.55;        // freinage au roulé du prototype (m/s²)
+const LAND_PROTO = 0.9;        // part de vitesse horizontale perdue à la chute
+const DEG = Math.PI / 180;
+
+// Les deux postures du prototype : hauteur d'épaule, avancée de l'épaule,
+// longueur de bras. La main se place à partir de l'angle de départ.
+const POSES_DONNEE = {
+  accroupi: { epaule: 0.98, avance: 0.13, bras: 0.60 },
+  debout:   { epaule: 1.40, avance: 0.08, bras: 0.68 },
+};
+// Les quatre coups, plus le cochonnet qui emprunte la trajectoire de la
+// demi-portée. `disp` est le facteur de dispersion en profondeur.
+export const COUPS_DONNEE = {
+  roulette: { nom: "Roulette",    theta: 6 * DEG,  pose: "accroupi", disp: 1.4 },
+  demi:     { nom: "Demi-portée", theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
+  plombee:  { nom: "Plombée",     theta: 60 * DEG, pose: "accroupi", disp: 2.1 },
+  tir:      { nom: "Tir",         theta: 26 * DEG, pose: "debout",   disp: 1.4 },
+  coch:     { nom: "Cochonnet",   theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
+};
+export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
+
+// Le vol du prototype, en forme close : pour une distance de chute D en
+// mètres, la durée de vol et le roulé qui suit. Pas de table : la formule
+// est directe, donc identique au bit près sur tous les appareils, sans
+// l'erreur d'une interpolation. Elle reproduit la table de calibrage de
+// l'ordre de mission au chiffre près.
+export function volDonnee(coup, D) {
+  const c = COUPS_DONNEE[coup], P = POSES_DONNEE[c.pose], th = c.theta;
+  const co = Math.cos(th), si = Math.sin(th);
+  // la main : hauteur = épaule − bras·cos θ, avancée = avancée + bras·sin θ
+  const hauteur = P.epaule - P.bras * co, avance = P.avance + P.bras * si;
+  const Dh = D - avance, chute = hauteur - R_PROTO;
+  const v = Math.sqrt(G_PROTO * Dh * Dh / Math.max(0.05, 2 * co * co * (Dh * Math.tan(th) + chute)));
+  const duree = Dh / (v * co);
+  // angle d'arrivée : la chute mange une part de la vitesse horizontale
+  const vy = Math.abs(v * si - G_PROTO * duree), vh = v * co;
+  const beta = Math.atan2(vy, vh);
+  const apres = vh * (1 - LAND_PROTO * Math.sin(beta) ** 2);
+  return { duree, roule: (apres * apres) / (2 * DEC_PROTO) };
+}
+
+// LA CONCENTRATION. Elle dépend du seul temps d'immobilité t : la main se
+// pose (1,7 → 0,55 en 1,3 s), tient son palier jusqu'à 2,4 s, puis tremble
+// (0,55 → 1,95 jusqu'à 4,6 s). Le battement la fait respirer.
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+export function concentration(t) {
+  const s = t < 1.3 ? lerp(1.7, 0.55, smooth(t / 1.3))
+          : t < 2.4 ? 0.55
+          : lerp(0.55, 1.95, smooth((t - 2.4) / 2.2));
+  return s * (1 + 0.2 * Math.sin((2 * Math.PI * t) / 0.9));
+}
+
+// LA DISPERSION, en pixels. Latéralement elle s'exprime en rayons de boule
+// (1,33 + 0,4·D rayons à concentration 1) — c'est le (0,06 + 0,018·D) m du
+// prototype, divisé par son rayon de 0,045 m. En profondeur elle s'étire
+// selon le coup : une plombée tombe droit mais se juge mal en distance.
+export function dispersion(T, distancePx, coup, s) {
+  const Dm = distancePx / pxParMetre(T);
+  const lat = (1.33 + 0.4 * Dm) * s * R_BOULE;
+  return { lat, prof: lat * COUPS_DONNEE[coup].disp };
+}
+
+// LE TIRAGE DU POINT DE CHUTE. Uniforme dans l'ellipse (rayon √u), grand
+// axe le long de la direction du lancer. Il se fait UNE SEULE FOIS, sur
+// l'appareil du lanceur, au moment du lancer — comme le bruit angulaire de
+// la fronde. Jamais dans la simulation : les autres appareils rejouent le
+// corps reçu.
+export function tirerChute(T, cible, coup, s, rnd) {
+  const r0 = rnd || Math.random;
+  const DEP = departDe(T);
+  const dx = cible.x - DEP.x, dy = cible.y - DEP.y;
+  const D = Math.hypot(dx, dy);
+  if (D < 1e-6) return { x: cible.x, y: cible.y };
+  const { lat, prof } = dispersion(T, D, coup, s);
+  const ux = dx / D, uy = dy / D;          // le long du lancer
+  const r = Math.sqrt(r0()), a = r0() * 2 * Math.PI;
+  const dp = Math.sin(a) * r * prof, dl = Math.cos(a) * r * lat;
+  return { x: cible.x + ux * dp + uy * dl, y: cible.y + uy * dp - ux * dl };
+}
+
+// LE CORPS LANCÉ À LA DONNÉE. Même format que corpsLance : il part de
+// departDe(T), vole jusqu'au point de chute (déjà tiré, en coordonnées
+// terrain), puis roule. `point` ne descend jamais de l'écran : la
+// conversion se fait à la frontière de l'interface.
+export function corpsDonnee(T, coup, point, sup) {
+  const DEP = departDe(T), pm = pxParMetre(T);
+  const dx = point.x - DEP.x, dy = point.y - DEP.y;
+  const air = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / air, uy = dy / air;
+  if (coup === "tir") {
+    // Comme le tir d'aujourd'hui : morsure du sable et dérapage inchangés
+    // (T.amorti, skidMu) — d'où l'absence d'`atterrit`. Le nombre d'images
+    // est arrondi AU-DESSUS, pour que la vitesse ne dépasse jamais vTir :
+    // un sous-pas plus long que le rayon passerait au travers d'une boule.
+    const imgT = Math.max(1, Math.ceil(air / T.vTir)), vT = air / imgT;
+    // LE TIR AU FER mord le sable un sous-pas AVANT le point posé. Sans ce
+    // recul, une donnée posée sur une boule fait atterrir la boule tirée
+    // pile sur le centre de la cible : le vecteur de séparation est alors
+    // nul, le moteur ne voit plus personne s'approcher et ne pousse que par
+    // décollement — la frappée bouge de 10 px au lieu de partir. Avec le
+    // recul, la frappe est plein fer (la normale est l'inverse exact de la
+    // vitesse) et la frappée part d'au moins 48 px. C'est aussi plus juste :
+    // la boule touche la FACE de la cible, pas son centre.
+    const pas = vT / T.subSteps;
+    return { x: DEP.x, y: DEP.y, r: R_BOULE, mass: 1, kind: "boule", tir: true,
+             air: pas * (imgT * T.subSteps - 1) * (1 - 1e-9), vx: ux * vT, vy: uy * vT, ...sup };
+  }
+  const coch = coup === "coch";
+  const { duree, roule } = volDonnee(coup, air / pm);
+  // En vol : la distance divisée par le nombre d'images du vol. Le compteur
+  // `air` s'épuise donc pile à la dernière image, à l'endroit visé.
+  const images = Math.max(1, Math.round(duree * 60));
+  const v = air / images;
+  // À l'atterrissage : la morsure qui donne exactement le roulé du
+  // prototype, converti à l'échelle du terrain. Le roulé d'un corps lâché à
+  // la vitesse w vaut w·muRoll/(1 − muRoll) — on inverse.
+  const roulePx = roule * pm * (coch ? T.cochVif : 1);
+  const vRoule = (roulePx * (1 - T.muRoll)) / T.muRoll;
+  return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE, mass: coch ? 0.35 : 1,
+           kind: coch ? "coch" : "boule",
+           // un cheveu de moins que la distance : le compteur ne doit pas
+           // survivre d'un résidu de virgule flottante à la dernière image
+           air: air - air * 1e-9,
+           atterrit: vRoule / v, vx: ux * v, vy: uy * v, ...sup };
+}
+
 function makeBodies(st) {
   const m = st.mene;
   const bodies = m.boules.map(b => ({ ...b, r: R_BOULE, mass: 1, vx: 0, vy: 0, kind: "boule" }));
@@ -343,7 +493,11 @@ export function stepPhysics(bodies, T) {
           // élan. Ensuite elle ROULE (muRoll), comme un pointé. Rien à voir
           // avec le dérapage post-impact (skidMu), qui lui colle jusqu'à
           // l'arrêt et garde le carreau sec.
-          if (b.tir && !b.pose) { b.pose = 1; b.vx *= T.amorti; b.vy *= T.amorti; }
+          // Un corps peut porter son propre multiplicateur (`atterrit`) :
+          // le lancer à la donnée s'en sert pour caler son roulé. Absent,
+          // rien ne change — T.amorti pour le tir, rien pour le reste.
+          const mord = b.atterrit !== undefined ? b.atterrit : (b.tir ? T.amorti : 0);
+          if (mord && !b.pose) { b.pose = 1; b.vx *= mord; b.vy *= mord; }
         }
       }
       if (b.kind === "coch") { // le cochonnet rebondit sur les bords

@@ -79,6 +79,19 @@ carreau reste possible.
 toucher personne jusqu'à la planche hors-jeu, reste enregistrée avec
 `dead:true`, ne compte ni au score ni pour le tour — au bit près.
 
+`tests/donnee.js` vérifie le moteur du lancer à la donnée : que la forme
+close du vol reproduit la table de calibrage du prototype, que la boule
+tombe là où on l'a visée (≤ 1 px), que le nombre d'images de vol et le
+roulé suivent le prototype converti à l'échelle du terrain, que le
+cochonnet emprunte la trajectoire de la demi-portée et couvre la zone
+légale, que le tir au fer chasse la boule frappée sur tout le terrain, que
+deux simulations du même corps donnent le même résultat au bit près, et
+que la dispersion tire uniformément dans son ellipse.
+
+```bash
+npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
+```
+
 `tests/carreau.js` mesure, pour une boule cible posée à différentes
 distances, la plage de force (donc de longueur de geste) qui la déloge :
 c'est la tolérance du carreau. Même commande, en remplaçant `portees` par
