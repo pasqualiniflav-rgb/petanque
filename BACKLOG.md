@@ -339,6 +339,43 @@ Prix payé : la chute du tir est courte d'au plus **8,04 px en classique et 2,45
 
 **Reste au lot 2** : l'exception de DESIGN.md §6 (la cible et le cercle s'affichent au lanceur seul, aucune jauge de force) n'est pas encore écrite — elle décrit un dessin qui n'existe pas avant le lot 2. Le retrait des curseurs aussi.
 
+## 🎯 Lot 2 — le geste, dans les deux vues *(mission-lancer-donnee.md)*
+
+Le joueur pose le doigt un peu sous l'endroit visé, la cible apparaît 84 px au-dessus, il glisse pour l'ajuster, garde le doigt immobile pour se concentrer, puis le lève pour lancer. Quatre coups à la place de POINTER/TIRER. Réglage local `petanque.lancer`, **Donnée par défaut** ; la fronde reste le temps de comparer. Les curseurs sont partis.
+
+Livré : `fenetreDessus` / `terrainDepuisCanvas` et `gesteFronde` dans `App.jsx`, `deprojeter` et `dessinerVisee` dans `vuejoueur.js` (un seul dessin de la cible et du cercle, appelé par les **deux** rendus), les couleurs de la visée dans `chartes.js`. Bancs : `tests/visee.js` (hors navigateur) et `banc-visee.html` / `banc-deux-clients.html` (à l'écran, voir BUILD.md).
+
+| Ce qui doit être prouvé | Preuve | Résultat |
+|---|---|---|
+| Rien de la visée ne part | diff des sites d'écriture Firebase avec le commit de départ ; journal du banc pendant une visée | **7 sites, identiques** au caractère près (3c3233b) ; **0 écriture** pendant la visée, cible posée, cercle au plus serré, 1,3 s d'immobilité ; le corps annoncé ne porte que `x, y, r, mass, kind, air, atterrit, vx, vy, pid` — **ni cible, ni concentration** ✅ |
+| Les autres ne voient rien | deux clients côte à côte sur la même base (`captures/deux-clients-visee.png`) | même mène, même cochonnet : A montre la cible et son cercle, **l'écran de B est nu** ✅ |
+| Le geste suit la maquette | captures des quatre états du cercle, dans les deux vues, sur les deux terrains | **16 captures** dans `captures/` (`{dessus,joueur}-{classique,long}-{libre,serre,posee,tremble}.png`), chacune avec sa ligne d'aide : « Ajuste, puis ne bouge plus », « Ne bouge plus… », « Main posée : lève le doigt », « La main tremble » ✅ |
+| Le doigt ne cache pas la cible | capture avec le point de contact marqué (`captures/dessus-*-doigt*.png`) | **81,7 px** mesurés sur les pixels rendus (classique), **96,6 px** (long) — au-dessus des 80 px demandés ; l'écart nominal est de 84 px CSS exactement, vérifié par `tests/visee.js` ✅ |
+| Un tap ne lance pas | `tests/visee.js`, machine du geste | 0,12 s d'immobilité puis doigt levé → **cible posée, aucun lancer** ; 0,26 s → la boule part. Sur les deux terrains ✅ |
+| L'inverse de la projection est exact | `deprojeter(projeter(p))` sur 1 000 points, deux terrains | écart maximal **0,0000 px** (seuil 0,5), aucun point sans sol ✅ |
+| La fronde est intacte | 50 gestes rejoués contre la formule du commit de départ, recopiée dans le banc | **0 écart** sur (angle, force, validité), deux terrains ; corps lancé reproductible au bit près ; en partie réelle, le corps annoncé reprend sa forme d'avant, **sans `atterrit`** ✅ |
+| Les curseurs sont partis | `grep -i curseur` | **0 occurrence** dans `App.jsx`, `vuejoueur.js`, `chartes.js`, `figures.jsx` **et `app.js`** ; la clé `petanque.curseurs` n'existe plus ✅ |
+| Cibles tactiles | les quatre boutons mesurés dans le DOM, en 390 et en 360 px | 390 px : **79 × 38** visuels, zone de tap **50 px** ; 360 px : **71,5 × 38**, tap **50 px** ; aucun texte ne déborde, la rangée fait **44 px pile**, la page ne défile pas latéralement ✅ |
+| Aucune fuite de charte | grep des huit couleurs ivoire dans `App.jsx` et `vuejoueur.js` | **0 occurrence** ; les couleurs de la cible et du cercle (quatre états) ne sont déclarées que dans `chartes.js`, pour les deux chartes ✅ |
+
+**La caméra.** Vue joueur : pendant la concentration (doigt immobile depuis plus de 0,15 s) la caméra avance à mi-chemin de la cible, et revient dès que le doigt bouge — mesuré sur un repère fixe du terrain, le cochonnet descend de 173,4 à 182,7 px à l'écran puis remonte à 176 px dans les 0,14 s qui suivent un déplacement du doigt. L'ampleur suit la distance de la cible : sur une cible proche (131 px du cercle) l'avancée ne fait que 9 px à l'écran — **discret, peut-être trop**. Vue du dessus, terrain classique : aucun zoom (vérifié par `tests/visee.js`, la fenêtre ne dépend pas du point visé). Vue du dessus, terrain long : la caméra se cale sur la cible et **se fige pendant le geste** — le doigt déplacé de 120 px CSS déplace la cible de **105 px canvas, soit exactement 120/1,147** : elle suit le doigt au pixel, la caméra n'a pas bougé.
+
+**Écart assumé n° 1 — la ligne d'aide est au bas du terrain, pas sous les boutons.** Le budget vertical de DESIGN.md §5 ter tombe pile (46 + 104 + terrain + 44) : une ligne de plus dans la rangée la ferait passer de 44 à ~62 px, au prix du terrain. La mission prévoyait ce cas — la ligne s'affiche en plaque émaillée discrète, en surimpression au bas du terrain, sans lui prendre un pixel.
+
+**Écart assumé n° 2 — la typo des boutons de coup descend à 11 px.** DESIGN.md §5 ter fixe 14 px, pour deux boutons. À quatre, il reste 79 px par bouton en 390 px et 71,5 px en 360 px : « DEMI-PORTÉE » n'y tient pas en 14 px. La hauteur (38 px visuels), la zone de tap (50 px) et la rangée (44 px) sont inchangées. Les libellés de la mission sont conservés tels quels plutôt qu'abrégés.
+
+**Écart assumé n° 3 — la caméra de visée du cochonnet, sur le grand terrain.** La mission dit « la caméra de visée se cale sur la cible, ou sur le cochonnet tant qu'aucune cible n'est posée ». En phase cochonnet il n'y a ni l'un ni l'autre. Rester au cercle de lancer rend le coup **impossible** : la fenêtre ne montre alors que les 550 px devant le cercle, quand le cochonnet doit tomber à 1 400 px au moins — mesuré, le lancer était systématiquement refusé pour « cochonnet trop court ». La caméra vise donc le milieu de la zone légale, celle que la mini-carte grave déjà en creux. Après correction, un premier geste pose le cochonnet à **1 876 px** du cercle, en pleine zone.
+
+**Signalé, non corrigé.**
+
+- **Le didacticiel enseigne encore la fronde.** Ses trois écrans (« Vise », « Tire en arrière », « Relâche ») décrivent un geste qui n'est plus celui par défaut. C'est un défaut introduit par ce lot, mais réécrire trois écrans de didacticiel n'est demandé nulle part dans la mission : à arbitrer.
+- **Le chronomètre lance encore au hasard**, par le chemin de la fronde, même avec la Donnée choisie. C'est le lot 3 (« le chrono lance la visée du moment ») — rien n'a été touché ici.
+- **La mini-carte du grand terrain ne montre plus rien de la visée** : le repère de direction y disparaît en mode Donnée, et la cible n'y est pas portée (non demandé). Sur un terrain où la caméra suit la cible, un point de cible sur la mini-carte serait probablement utile.
+- **Jouabilité de `metres` en classique** : avec 14 m sur 520 px (37,1 px/m), la demi-portée roule long. Une cible posée à 6 m envoie la boule — ou le cochonnet — jusqu'à la ligne de fond. C'est exactement ce qui est à juger en partie ; la valeur se règle en une ligne (voir ci-dessous).
+- **Le cercle au plus serré, en vue joueur sur le grand terrain**, mesure environ 24 px à l'écran : juste au seuil de lisibilité proposé pour le lot 4. À regarder là-bas.
+
+**Régler `metres`.** Les deux valeurs vivent dans un seul bloc en tête d'`App.jsx` (`export const METRES = { classique: 14, long: 10 }`), avec le sens de chaque variation. Après un changement, `tests/donnee.js` affiche les px/m, la profondeur utile et, coup par coup, ce qui sort du terrain — de quoi trancher sans relancer une partie. La valeur entre dans le calcul du corps lancé : elle doit rester la même sur tous les appareils, donc pas de réglage local.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

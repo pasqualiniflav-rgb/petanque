@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { FIGURES, ORDRE_FIGURES, COUVRE_CHEFS, ORDRE_CHEFS, POLOS, ORDRE_POLOS, Portrait, figureValide } from "./figures.jsx";
 import { CHARTES, ORDRE_CHARTES, charteDe } from "./chartes.js";
-import { dessinerVueJoueur, cameraVisee } from "./vuejoueur.js";
+import { dessinerVueJoueur, cameraVisee, deprojeter, projeter, vueDe, dessinerVisee } from "./vuejoueur.js";
 
 // ------------------------------------------------------------------
 // Pétanque en ligne — jusqu'à 9 joueurs (3 équipes), temps réel.
@@ -62,6 +62,29 @@ const PAUSE_ALERTE = 30;  // décompte visible à partir de là
 // un joueur de l'app est honorée par tout le monde, invités compris.
 const estApp = () => typeof window !== "undefined" && window.PETANQUE_APP === true;
 
+// ╔═══════════════════════════════════════════════════════════════╗
+// ║  À RÉGLER — l'échelle du lancer à la donnée                    ║
+// ╚═══════════════════════════════════════════════════════════════╝
+// Combien de mètres du prototype tient la LONGUEUR du terrain. C'est la
+// seule chose à changer pour juger la jouabilité : une ligne par terrain.
+//
+//   baisser la valeur  → plus de pixels par mètre → les coups portent plus
+//                        loin à chute égale, les roulés s'allongent
+//   monter la valeur   → moins de pixels par mètre → tout se tasse
+//
+// Après un changement, `tests/donnee.js` affiche les px/m, la profondeur
+// utile et, coup par coup, ce qui sort du terrain : de quoi trancher sans
+// relancer une partie. La valeur doit rester la MÊME sur tous les appareils
+// (elle entre dans le calcul du corps lancé) : elle vit donc ici, dans le
+// code, et non dans un réglage local.
+//
+//   classique : 14 m sur 520 px → 37,1 px/m, 13,19 m utiles
+//   long      : 10 m sur 2750 px → 275 px/m, 9,89 m utiles
+export const METRES = {
+  classique: 14,
+  long: 10,
+};
+
 // Chaque terrain porte sa géométrie et sa calibration physique.
 export const TERRAINS = {
   // Vitesses accélérées pour des sensations de vraie pétanque, portées
@@ -78,7 +101,7 @@ export const TERRAINS = {
     // pixels. Le terrain classique est compressé (ses boules sont très
     // grossies par rapport à sa longueur), d'où deux échelles — les
     // distances suivent le terrain, la précision suit R_BOULE.
-    metres: 14,
+    metres: METRES.classique,
     vPoint: p => (2.9 + (p / 100) * 4.6) * 2.2,
     // Atterrissage : la boule tirée mord le sable UNE FOIS en touchant terre
     // (amorti), puis elle roule comme un pointé (muRoll). Le dérapage d'un
@@ -96,7 +119,7 @@ export const TERRAINS = {
     nom: "Long 10 m", W: 640, L: 2750,
     camera: true, subSteps: 12, stopSeuil: 0.34,
     muRoll: 0.9582, angleMax: 8,
-    metres: 10,
+    metres: METRES.long,
     vPoint: p => (12 + (p / 100) * 58) * 1.7,
     vTir: 37.4, amorti: 0.215, airMin: 100, tirAjust: 0.985,
     cochMin: 1400, skidSeuil: 20.4, skidMu: 0.78,
@@ -325,6 +348,21 @@ export function corpsLance(T, genre, puissance, rad, sup) {
   const v = (1 - vol) * v0;
   return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE, mass: coch ? 0.35 : 1,
            kind: coch ? "coch" : "boule", air: vol * portee, vx: dx * v, vy: dy * v, ...sup };
+}
+
+// LE GESTE DE LA FRONDE, en fonction pure : du point de départ du glissé au
+// couple (angle, force). Sortie du gestionnaire sans changer une opération,
+// pour que `tests/visee.js` puisse prouver qu'elle n'a pas bougé.
+export function gesteFronde(T, x0, y0, x, y) {
+  const dx = x - x0, dy = y - y0;
+  const len = Math.hypot(dx, dy);
+  const A = T.angleMax;
+  // un glissé à 40° de la verticale donne l'angle maximal du terrain :
+  // la même amplitude de geste sert les deux terrains
+  const brut = (Math.atan2(-dx, dy) * 180) / Math.PI;
+  const angle = Math.round(Math.max(-A, Math.min(A, brut * (A / 40))));
+  const power = Math.round(Math.max(25, Math.min(100, 25 + ((len - 24) / 190) * 75)));
+  return { angle, power, valide: dy > 24 && len > 24 };
 }
 
 // ---------- Le lancer à la donnée ---------------------------------
@@ -1558,6 +1596,24 @@ function voileLumiere() {
 
 // ---------- Dessin ------------------------------------------------
 
+// LA FENÊTRE DE LA VUE DU DESSUS, en coordonnées terrain. Un seul endroit
+// pour la caméra du grand terrain et le coin haut-gauche qui en découle :
+// le dessin et la conversion doigt → terrain doivent partager exactement la
+// même transformation, sinon la cible glisse sous le doigt.
+export function fenetreDessus(T, foc) {
+  if (!T.camera || !foc) return { x: -(VIEW_W - T.W) / 2, y: -HAUT_VUE, cam: null };
+  const cam = { // la fenêtre peut montrer les bandes hors-jeu
+    x: Math.max(VIEW_W / 2 - HORS_G, Math.min(T.W + HORS_G - VIEW_W / 2, foc.x)),
+    y: Math.max(VIEW_H / 2 - HAUT_VUE, Math.min(T.L + HORS_B - VIEW_H / 2, foc.y)),
+  };
+  return { x: cam.x - VIEW_W / 2, y: cam.y - VIEW_H / 2, cam };
+}
+// L'inverse : un point de l'écran (repère du canvas de jeu) → le terrain.
+export const terrainDepuisCanvas = (T, foc, p) => {
+  const fen = fenetreDessus(T, foc);
+  return { x: p.x + fen.x, y: p.y + fen.y };
+};
+
 export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   const list = bodiesOverride || makeBodies(st);
   const START = departDe(T);
@@ -1576,11 +1632,12 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
     const coch = list.find(b => b.kind === "coch" && !b.dead);
     // Pendant la visée, on regarde d'où l'on joue : le cercle de lancer, comme
     // au vrai boulodrome. Dès que la boule part, la caméra la suit.
-    const foc = cible || (aim ? departDe(T) : null) || coch || { x: T.W / 2, y: T.L * 0.45 };
-    cam = { // la fenêtre peut montrer les bandes hors-jeu
-      x: Math.max(VIEW_W / 2 - HORS_G, Math.min(T.W + HORS_G - VIEW_W / 2, foc.x)),
-      y: Math.max(VIEW_H / 2 - HAUT_VUE, Math.min(T.L + HORS_B - VIEW_H / 2, foc.y)),
-    };
+    // `aim.foc` : le point que la visée impose à la caméra. Le lancer à la
+    // donnée s'en sert pour se caler sur la cible — et pour la FIGER pendant
+    // le geste, sans quoi la cible glisserait sous le doigt. Absent, la
+    // caméra regarde le cercle de lancer, comme à la fronde.
+    const foc = cible || (aim && aim.foc) || (aim ? departDe(T) : null) || coch || { x: T.W / 2, y: T.L * 0.45 };
+    cam = fenetreDessus(T, foc).cam;
   }
   // coin haut-gauche de la fenêtre, en coordonnées terrain
   const fen = cam ? { x: cam.x - VIEW_W / 2, y: cam.y - VIEW_H / 2 } : { x: -(VIEW_W - T.W) / 2, y: -HAUT_VUE };
@@ -1699,7 +1756,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
   // (maquette-terrain-long.html : 2 px de large, 64 px, pointillé 6/6). Court
   // et discret, il s'estompe à mesure que le geste s'allonge : la direction
   // se devine, jamais la distance.
-  if (aim && aim.trace) {
+  if (aim && aim.trace && !aim.donnee) {   // en mode Donnée, le repère disparaît
     const ax = START.x - fen.x, ay = START.y - fen.y;
     const rad = (aim.angle * Math.PI) / 180;
     const d0 = 26, len = 64; // il démarre au bord du cercle, pas en son centre
@@ -1712,6 +1769,14 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
     ctx.lineTo(ax + Math.sin(rad) * (d0 + len), ay - Math.cos(rad) * (d0 + len));
     ctx.stroke();
     ctx.restore();
+  }
+
+  // LA VISÉE À LA DONNÉE : la cible, son cercle de précision, et le fil qui
+  // la relie au doigt pendant le réglage. Vue du lanceur SEUL — rien de tout
+  // ceci n'existe dans l'état partagé, les autres ne voient que le lancer.
+  if (aim && aim.donnee) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    dessinerVisee(ctx, aim.donnee, aim.charte, (x, y) => ({ x: x - fen.x, y: y - fen.y, k: 1 }));
   }
 
   // Mini-carte du grand terrain (maquette-terrain-long.html : 46 x 336, en
@@ -1737,7 +1802,7 @@ export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
     const zy1 = my + (T.L - 30 - T.cochMin) * sy;
     ctx.fillStyle = "rgba(74,47,22,0.22)";
     ctx.fillRect(mx + 3, zy0, mw - 6, zy1 - zy0);
-    if (aim) { // direction du lancer (jamais la distance)
+    if (aim && !aim.donnee) { // direction du lancer (jamais la distance)
       ctx.strokeStyle = "rgba(74,47,22,0.75)"; ctx.lineWidth = 2;
       const rad = (aim.angle * Math.PI) / 180;
       ctx.beginPath();
@@ -2129,11 +2194,31 @@ export default function Petanque() {
     try { if (!localStorage.getItem("petanque.tuto")) setTuto(true); } catch {}
   }, [screen, game?.phase]);
   const fermerTuto = () => { setTuto(false); try { localStorage.setItem("petanque.tuto", "1"); } catch {} };
-  // Lancer au doigt par défaut ; les curseurs restent disponibles (bureau,
-  // accessibilité) et le choix est retenu sur l'appareil.
-  const [curseurs, setCurseurs] = useState(() => {
-    try { return localStorage.getItem("petanque.curseurs") === "1"; } catch { return false; }
+  // LE LANCER : à la donnée par défaut. La fronde reste disponible le temps
+  // de comparer en vraie partie. Réglage personnel, retenu sur l'appareil,
+  // qui n'écrit RIEN dans l'état partagé — rangé avec la vue et la charte.
+  const [lancer, setLancer] = useState(() => {
+    try { return localStorage.getItem("petanque.lancer") === "fronde" ? "fronde" : "donnee"; } catch { return "donnee"; }
   });
+  const choisirLancer = v => { setLancer(v); try { localStorage.setItem("petanque.lancer", v); } catch {} };
+  // Le coup choisi, à la donnée : roulette, demi-portée, plombée ou tir.
+  const [coup, setCoup] = useState("demi");
+  // La visée, entièrement locale : la cible, le cercle, l'immobilité du
+  // doigt. Rien n'en sort de l'appareil — ni vers Firebase, ni vers les
+  // autres joueurs. Le ref porte la vérité image par image, l'état React
+  // ne sert qu'à réveiller le rendu quand la phase change.
+  const viseeRef = useRef({ cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 });
+  const [viseeRev, setViseeRev] = useState(0);
+  const majVisee = () => setViseeRev(n => n + 1);
+  // Le retour au lanceur après le coup : « Main posée », « Trop pressé » ou
+  // « La main tremblait », 1,5 s, pour lui seul.
+  const [retour, setRetour] = useState("");
+  const retourTimerRef = useRef(null);
+  const direRetour = texte => {
+    clearTimeout(retourTimerRef.current);
+    setRetour(texte);
+    retourTimerRef.current = setTimeout(() => setRetour(""), 1500);
+  };
   const [geste, setGeste] = useState(null); // { angle, power, valide } pendant le glissé
   const gesteRef = useRef(null);
   // Le cri du Sud : quand l'équipe qui tient le point change (premier
@@ -2590,29 +2675,63 @@ export default function Petanque() {
   });
 
   // --- dessin -----------------------------------------------------
-  useEffect(() => {
+  // Un seul dessin du terrain, appelé par l'effet ci-dessous (à chaque
+  // changement d'état) ET par la boucle du geste (à chaque image, le temps
+  // que le doigt reste posé : le cercle de précision se resserre en continu).
+  const dessinerRef = useRef(null);
+  dessinerRef.current = () => {
     const cv = canvasRef.current;
     if (!cv || !game || game.phase === "lobby" || animating) return;
     // `aim` couvre toute la phase de visée : c'est lui qui ancre la caméra sur
     // le cercle de lancer, et le repère de direction part de ce cercle pendant
     // toute la visée, aux deux modes de lancer (maquette-terrain-long.html).
-    const visee = geste ? { angle: geste.angle, progression: (geste.power - 25) / 75, trace: true }
+    const base = geste ? { angle: geste.angle, progression: (geste.power - 25) / 75, trace: true }
       : peutLancer ? { angle, progression: 0, trace: true }
       : null;
+    // La visée à la donnée vient s'y ajouter : cible, cercle, doigt. Tout est
+    // calculé ici, à l'affichage, et n'existe que sur cet appareil.
+    let visee = base;
+    if (lancer === "donnee" && peutLancer) {
+      const V = viseeRef.current;
+      const DEP = departDe(T);
+      let d = null;
+      if (V.cible) {
+        const dx = V.cible.x - DEP.x, dy = V.cible.y - DEP.y;
+        const D = Math.hypot(dx, dy) || 1;
+        const { etat, s } = etatDeVisee();
+        const { lat, prof } = dispersion(T, D, coupDuTour(), s);
+        d = { cible: V.cible, lat, prof, ux: dx / D, uy: dy / D, etat, drag: V.drag, doigt: V.doigt };
+      } else {
+        d = { cible: null };
+      }
+      // la caméra du grand terrain : figée pendant le geste, recentrée dès
+      // que le doigt se lève
+      visee = { ...(base || { angle: 0, progression: 0 }), trace: false, donnee: d,
+                foc: V.drag ? V.foc : focDeVisee() };
+    }
     const ctx2 = cv.getContext("2d");
     if (vue === "joueur") {
       const lanceur = turnPlayer && turnPlayer.fig
         ? { ...turnPlayer.fig, team: turnPlayer.team } : null;
       const corpsVus = gel ? gel.bodies : makeBodies(game);
-      camRef.current = cameraVisee(T, corpsVus, departDe(T), camRef.current);
+      // Pendant la concentration, la caméra avance à mi-chemin de la cible ;
+      // elle revient d'elle-même dès que le doigt bouge ou que la boule part.
+      const V = viseeRef.current;
+      const concentre = lancer === "donnee" && V.drag && V.cible && V.ht > 0.15;
+      const viseeY = concentre ? departDe(T).y - (departDe(T).y - V.cible.y) * 0.5 : null;
+      camRef.current = cameraVisee(T, corpsVus, departDe(T), camRef.current, viseeY);
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
         largeur: largeurVue, hauteur: VIEW_H, charte, depart: departDe(T),
         couleurs: TEAM_COLORS, figures: { lanceur }, camY: camRef.current,
+        mode: lancer === "donnee" ? (coupDuTour() === "tir" ? "tir" : "point") : mode,
       });
     } else {
-      drawField(ctx2, game, gel ? gel.bodies : null, visee, ivresseNiveau, T);
+      drawField(ctx2, game, gel ? gel.bodies : null, visee && { ...visee, charte }, ivresseNiveau, T);
     }
-  }, [game, angle, myTurn, animating, screen, ivresseNiveau, T, decorPret, gel, geste, curseurs, largeurVue, peutLancer, vue, charte]);
+  };
+  useEffect(() => { dessinerRef.current(); },
+    [game, angle, myTurn, animating, screen, ivresseNiveau, T, decorPret, gel, geste,
+     largeurVue, peutLancer, vue, charte, lancer, coup, viseeRev]);
 
   // Fin de mène : la plaque complète s'ouvre deux secondes, le jeton grimpe
   // jusqu'à son nouveau cran, puis elle se referme. Même composant que le
@@ -2829,7 +2948,9 @@ export default function Petanque() {
 
   // --- lancer -----------------------------------------------------
   // pid : le joueur qui lance (soi-même, ou le retardataire du timer)
-  async function throwBoule(pid = meId, angleV = angle, powerV = power, modeV = mode, auto = false) {
+  // `donnee` : { coup, cible, s } quand le lancer vient du geste à la donnée.
+  // Absent, tout le chemin de la fronde est strictement celui d'avant.
+  async function throwBoule(pid = meId, angleV = angle, powerV = power, modeV = mode, auto = false, donnee = null) {
     if (animating) return;
     if (pid === meId && !myTurn && !me?.bot) return;
     poserAnimating(true);
@@ -2856,12 +2977,23 @@ export default function Petanque() {
     // suffit) ; seule l'imprécision naturelle du lancer demeure, et elle
     // grandit avec la force.
     const ivresse = Math.min(6, (st.drinks && st.drinks[lanceur.team]) || 0);
-    const echelle = Ts.angleMax / 25; // le bruit angulaire suit l'ouverture du terrain
-    const noise = (Math.random() - 0.5) * 3 * (powerV / 100) * echelle;
-    const puissance = Math.min(100, Math.max(25, powerV));
-    const rad = ((angleV + noise) * Math.PI) / 180;
-    const genre = !st.mene.cochonnet ? "coch" : modeV === "tir" ? "tir" : "point";
-    const thrown = corpsLance(Ts, genre, puissance, rad, genre === "coch" ? { pid } : { team: lanceur.team, pid });
+    let genre, thrown;
+    if (donnee) {
+      // LE POINT DE CHUTE est tiré ICI, une seule fois, sur l'appareil du
+      // lanceur — exactement comme le bruit angulaire de la fronde. Ensuite
+      // tout est déterministe : les autres appareils rejouent le corps reçu,
+      // sans rien savoir ni de la cible ni de la concentration.
+      genre = !st.mene.cochonnet ? "coch" : donnee.coup;
+      const chute = tirerChute(Ts, donnee.cible, genre, donnee.s);
+      thrown = corpsDonnee(Ts, genre, chute, genre === "coch" ? { pid } : { team: lanceur.team, pid });
+    } else {
+      const echelle = Ts.angleMax / 25; // le bruit angulaire suit l'ouverture du terrain
+      const noise = (Math.random() - 0.5) * 3 * (powerV / 100) * echelle;
+      const puissance = Math.min(100, Math.max(25, powerV));
+      const rad = ((angleV + noise) * Math.PI) / 180;
+      genre = !st.mene.cochonnet ? "coch" : modeV === "tir" ? "tir" : "point";
+      thrown = corpsLance(Ts, genre, puissance, rad, genre === "coch" ? { pid } : { team: lanceur.team, pid });
+    }
     bodies.push({ ...thrown });
     // Annonce immédiate du lancer : les autres appareils le rejouent en direct,
     // au même top départ — la physique déterministe garantit le même résultat
@@ -2887,6 +3019,8 @@ export default function Petanque() {
     // là-bas on rejoue l'annonce — et la physique étant déterministe, le
     // résultat est le même image par image.
     gesteRenduRef.current = { debut: 0, mode: genre === "tir" ? "tir" : "point" };
+    // la cible a fait son office : on l'efface, le joueur en posera une neuve
+    viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
     const loop = () => {
       try {
         const moving = stepPhysics(bodies, Ts);
@@ -3016,28 +3150,190 @@ export default function Petanque() {
     setScreen("entry");
   };
 
-  // --- lancer au doigt ---------------------------------------------
+  // --- le geste sur le terrain --------------------------------------
   // Fronde : on touche le terrain, on tire vers l'arrière, on relâche.
   // L'angle du glissé donne la direction, sa longueur la force. Le geste
-  // ne produit qu'un couple (angle, force) remis à throwBoule : la chaîne
-  // déterministe qui suit est la même qu'avec les curseurs.
-  const basculerCurseurs = v => {
-    setCurseurs(v);
-    try { localStorage.setItem("petanque.curseurs", v ? "1" : "0"); } catch {}
-  };
-
+  // ne produit qu'un couple (angle, force) remis à throwBoule — la chaîne
+  // déterministe qui suit n'a pas bougé.
   const posCanvas = e => {
     // L'image est ajustée et centrée dans la boîte (object-fit: contain) :
     // on retrouve son échelle et ses décalages
     const r = e.currentTarget.getBoundingClientRect();
     const k = Math.min(r.width / VIEW_W, r.height / VIEW_H);
     const dx = (r.width - VIEW_W * k) / 2, dy = r.height - VIEW_H * k; // calée en bas
-    return { x: (e.clientX - r.left - dx) / k, y: (e.clientY - r.top - dy) / k };
+    // `k` remonte avec le point : les cotes du geste sont données en pixels
+    // CSS (84 px au-dessus du doigt, 7 px d'immobilité), il faut les
+    // convertir dans le repère du canvas.
+    return { x: (e.clientX - r.left - dx) / k, y: (e.clientY - r.top - dy) / k, k };
+  };
+
+  // --- lancer à la donnée -------------------------------------------
+  // Le joueur pose le doigt un peu sous l'endroit visé, glisse pour ajuster,
+  // garde le doigt immobile pour se concentrer, puis le lève pour lancer.
+  // TOUT ce qui suit reste sur l'appareil : la cible, le cercle, l'horloge
+  // d'immobilité. Seul le corps lancé part, dans l'annonce qui existe déjà.
+  const CIBLE_AU_DESSUS = 84;   // px CSS entre le doigt et la cible
+  const IMMOBILE = 7;           // px CSS : au-delà, la concentration repart
+  const TENIR_MIN = 0.25;       // s d'immobilité sans quoi rien ne part
+
+  const coupDuTour = () => (cochToThrow ? "coch" : coup);
+
+  // La caméra de visée du grand terrain : elle se cale sur la cible, ou sur
+  // le cochonnet tant qu'aucune cible n'est posée. Le terrain classique ne
+  // zoome pas (fenetreDessus rend la fenêtre fixe quand T.camera est faux).
+  const focDeVisee = () => {
+    if (!T.camera) return null;
+    const c = viseeRef.current.cible;
+    if (c) return c;
+    const coch = game?.mene?.cochonnet;
+    if (coch) return { x: coch.x, y: coch.y };
+    // Phase cochonnet : il n'y a ni cible ni cochonnet à regarder. Rester au
+    // cercle de lancer rendrait le coup IMPOSSIBLE sur le grand terrain — la
+    // fenêtre ne montre alors que les 550 px devant le cercle, quand le
+    // cochonnet doit tomber à 1 400 px au moins. On vise donc le milieu de
+    // la zone légale, celle-là même que la mini-carte grave en creux.
+    const DEP = departDe(T);
+    return { x: DEP.x, y: DEP.y - Math.min((T.L - 30) * 0.86, T.cochMin * 1.5) };
+  };
+
+  // Doigt → terrain. Toujours dans la vue de visée AU REPOS, même quand la
+  // caméra zoome : sinon la cible se déplacerait sous le doigt dès que la
+  // caméra avance. En vue du dessus, `foc` est la caméra FIGÉE au moment où
+  // le doigt s'est posé — même raison.
+  const terrainDuDoigt = (p, foc) => {
+    if (vueRef.current === "joueur") {
+      const v = vueDe(T, largeurVue, VIEW_H, departDe(T).y);
+      return deprojeter(v, T, p.x, p.y);
+    }
+    return terrainDepuisCanvas(T, foc, p);
+  };
+  // L'inverse, pour retrouver où la cible s'affiche et garder son écart avec
+  // le doigt quand un nouveau toucher vient l'ajuster.
+  const ecranDeCible = (cible, foc) => {
+    if (vueRef.current === "joueur") {
+      const v = vueDe(T, largeurVue, VIEW_H, departDe(T).y);
+      return projeter(v, T, cible.x, cible.y);
+    }
+    const fen = fenetreDessus(T, foc);
+    return { x: cible.x - fen.x, y: cible.y - fen.y };
+  };
+
+  const viser = p => {
+    const V = viseeRef.current;
+    const q = terrainDuDoigt({ x: p.x + V.off.x, y: p.y + V.off.y }, V.foc);
+    if (!q) return;
+    const DEP = departDe(T);
+    const pm = pxParMetre(T);
+    V.cible = {
+      x: Math.max(R_BOULE + 4, Math.min(T.W - R_BOULE - 4, q.x)),
+      // au moins un mètre devant le cercle : en deçà, la balistique du
+      // prototype n'a plus de solution (la main est déjà au-delà)
+      y: Math.max(R_BOULE + 4, Math.min(DEP.y - pm, q.y)),
+    };
+  };
+
+  // L'état du cercle, et la concentration qui va avec. Doigt qui bouge (ou
+  // moins de 0,15 s d'immobilité) : grand cercle, s = 1,7. Ensuite la
+  // concentration commande, et à moins de 0,75 la main est posée.
+  const etatDeVisee = () => {
+    const V = viseeRef.current;
+    if (!(V.drag && V.cible && V.ht > 0.15)) return { etat: "libre", s: 1.7 };
+    const s = concentration(V.ht);
+    const etat = V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble");
+    return { etat, s };
+  };
+
+  // La ligne d'aide, qui suit l'état du geste.
+  const aideDuGeste = () => {
+    const V = viseeRef.current;
+    if (!V.cible) return "Pose le doigt sous l'endroit visé";
+    if (!V.drag) return "Touche, ne bouge plus, puis lève le doigt";
+    return { libre: "Ajuste, puis ne bouge plus", serre: "Ne bouge plus…",
+             posee: "Main posée : lève le doigt", tremble: "La main tremble" }[etatDeVisee().etat];
+  };
+
+  // La boucle du geste : elle fait avancer l'horloge d'immobilité et
+  // redessine, le temps que le doigt reste posé. Le cercle se resserre en
+  // continu, il ne peut pas attendre un changement d'état React.
+  const boucleRef = useRef(0);
+  const boucleVisee = () => {
+    const V = viseeRef.current;
+    if (!V.drag) { boucleRef.current = 0; return; }
+    const now = performance.now();
+    V.ht += Math.min(0.1, (now - (V.t || now)) / 1000);
+    V.t = now;
+    dessinerRef.current && dessinerRef.current();
+    // La ligne d'aide vit dans le DOM, pas sur le canvas : elle a besoin d'un
+    // rendu React. On n'en demande un que quand le TEXTE change — quatre fois
+    // par geste au plus, pas soixante fois par seconde.
+    const aide = aideDuGeste();
+    if (aide !== V.aide) { V.aide = aide; majVisee(); }
+    boucleRef.current = requestAnimationFrame(boucleVisee);
+  };
+  const demarrerBoucle = () => {
+    if (boucleRef.current) return;
+    viseeRef.current.t = performance.now();
+    boucleRef.current = requestAnimationFrame(boucleVisee);
+  };
+  useEffect(() => () => cancelAnimationFrame(boucleRef.current), []);
+  // Changer de vue, de terrain ou de tour remet la visée à zéro : la cible
+  // d'un rendu n'a pas de sens dans l'autre, et surtout pas d'un tour à l'autre.
+  useEffect(() => {
+    viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
+    majVisee();
+  }, [vue, T, turnId, game?.mene?.num]);
+
+  const donneeDown = (e, p) => {
+    const V = viseeRef.current;
+    V.drag = true; V.doigt = p; V.ancre = p; V.ht = 0; V.t = performance.now();
+    V.foc = focDeVisee();                       // la caméra se fige ici
+    const haut = CIBLE_AU_DESSUS / (p.k || 1);
+    if (!V.cible) V.off = { x: 0, y: -haut };
+    else {
+      // une cible déjà posée s'ajuste en RELATIF : elle garde son écart avec
+      // le doigt au lieu de sauter dessous
+      const t = ecranDeCible(V.cible, V.foc);
+      V.off = t ? { x: t.x - p.x, y: t.y - p.y } : { x: 0, y: -haut };
+    }
+    viser(p);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+    majVisee();
+    demarrerBoucle();
+  };
+
+  const donneeMove = p => {
+    const V = viseeRef.current;
+    if (!V.drag) return;
+    V.doigt = p;
+    viser(p);
+    if (Math.hypot(p.x - V.ancre.x, p.y - V.ancre.y) > IMMOBILE / (p.k || 1)) { V.ancre = p; V.ht = 0; }
+  };
+
+  const donneeUp = () => {
+    const V = viseeRef.current;
+    if (!V.drag) return;
+    const lance = !!V.cible && V.ht >= TENIR_MIN;
+    const { s } = etatDeVisee();
+    const ht = V.ht;
+    V.drag = false; V.doigt = null;
+    cancelAnimationFrame(boucleRef.current); boucleRef.current = 0;
+    if (lance) {
+      // le retour est calculé AVANT le lancer : après, la visée est effacée
+      direRetour(s < 0.75 ? "Main posée" : ht < 1.3 ? "Trop pressé" : "La main tremblait");
+      const cible = { ...V.cible };
+      V.ht = 0;
+      throwBoule(meId, angle, power, mode, false, { coup: coupDuTour(), cible, s });
+    } else {
+      V.ht = 0;   // un simple tap pose la cible, et rien ne part
+    }
+    majVisee();
   };
 
   const surPointerDown = e => {
-    if (!peutLancer || curseurs) return;
+    if (!peutLancer) return;
     const p = posCanvas(e);
+    if (lancer === "donnee") return donneeDown(e, p);
     gesteRef.current = { x0: p.x, y0: p.y, dernier: null };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     setGeste({ angle: 0, power: 25, valide: false });
@@ -3045,23 +3341,17 @@ export default function Petanque() {
   };
 
   const surPointerMove = e => {
+    if (lancer === "donnee") return donneeMove(posCanvas(e));
     const g0 = gesteRef.current;
     if (!g0) return;
     const p = posCanvas(e);
-    const dx = p.x - g0.x0, dy = p.y - g0.y0;
-    const len = Math.hypot(dx, dy);
-    const A = T.angleMax;
-    // un glissé à 40° de la verticale donne l'angle maximal du terrain :
-    // la même amplitude de geste sert les deux terrains
-    const brut = (Math.atan2(-dx, dy) * 180) / Math.PI;
-    const angle = Math.round(Math.max(-A, Math.min(A, brut * (A / 40))));
-    const power = Math.round(Math.max(25, Math.min(100, 25 + ((len - 24) / 190) * 75)));
-    const g = { angle, power, valide: dy > 24 && len > 24 };
+    const g = gesteFronde(T, g0.x0, g0.y0, p.x, p.y);
     g0.dernier = g;
     setGeste(g);
   };
 
   const surPointerUp = () => {
+    if (lancer === "donnee") return donneeUp();
     const g0 = gesteRef.current;
     if (!g0) return;
     gesteRef.current = null;
@@ -3070,7 +3360,16 @@ export default function Petanque() {
     if (g && g.valide) throwBoule(meId, g.angle, g.power, mode);
   };
 
-  const surPointerCancel = () => { gesteRef.current = null; setGeste(null); };
+  const surPointerCancel = () => {
+    if (lancer === "donnee") {
+      const V = viseeRef.current;
+      V.drag = false; V.doigt = null; V.ht = 0;
+      cancelAnimationFrame(boucleRef.current); boucleRef.current = 0;
+      majVisee();
+      return;
+    }
+    gesteRef.current = null; setGeste(null);
+  };
 
   // --- rendu ------------------------------------------------------
   const S = styles;
@@ -3542,6 +3841,16 @@ export default function Petanque() {
         </div>
       )}
       {texteArdoise && <div style={S.motTerrain}>{texteArdoise}</div>}
+      {/* Le retour au lanceur, pour LUI SEUL : il sort d'un état local, il ne
+          peut pas atteindre un autre écran. Plaque émaillée, 1,5 s. */}
+      {retour && <div style={S.retourGeste}>{retour}</div>}
+      {/* La ligne d'aide du geste. Le budget vertical de DESIGN.md §5 ter ne
+          laisse pas un pixel à la rangée de boutons (46 + 104 + terrain + 44
+          tombent pile) : elle s'affiche donc en plaque discrète au bas du
+          terrain, comme la mission le prévoit en second recours. */}
+      {lancer === "donnee" && peutLancer && !retour && (
+        <div style={S.aideGeste}>{aideDuGeste()}</div>
+      )}
       {cri && <div style={S.criPlaque}><span style={S.criTexte}>{cri}</span></div>}
       {!me && game.phase !== "finished" && plaqueInfo(
         <><Ico nom="oeil" taille={16} /> Tu regardes la partie.</>,
@@ -3570,8 +3879,8 @@ export default function Petanque() {
             <div style={{ ...S.popinTitre, textAlign: "center" }}>OPTIONS</div>
             <label style={S.etiquette}>LANCER</label>
             <div style={S.rangee}>
-              <button className={!curseurs ? "bp" : "bs"} style={S.segment} onClick={() => basculerCurseurs(false)}>AU DOIGT</button>
-              <button className={curseurs ? "bp" : "bs"} style={S.segment} onClick={() => basculerCurseurs(true)}>CURSEURS</button>
+              <button className={lancer === "donnee" ? "bp" : "bs"} style={S.segment} onClick={() => choisirLancer("donnee")}>DONNÉE</button>
+              <button className={lancer === "fronde" ? "bp" : "bs"} style={S.segment} onClick={() => choisirLancer("fronde")}>FRONDE</button>
             </div>
             <label style={S.etiquette}>VUE DU TERRAIN</label>
             <div style={S.rangee}>
@@ -3585,7 +3894,7 @@ export default function Petanque() {
                         onClick={() => choisirCharte(c)}>{CHARTES[c].nom.toUpperCase()}</button>
               ))}
             </div>
-            <p style={S.note}>Les deux réglages sont personnels et se changent en pleine partie : c'est fait pour comparer.</p>
+            <p style={S.note}>Les trois réglages sont personnels et se changent en pleine partie : c'est fait pour comparer.</p>
             <button className="bp" style={{ minHeight: 44 }} onClick={() => setOptions(false)}>FERMER</button>
           </div>
         </div>
@@ -3653,13 +3962,25 @@ export default function Petanque() {
             {surimpressions}
             {plaqueComplete}
           </div>
-          <div style={{ ...S.commandes, background: CH.rangee, height: curseurs ? "auto" : 44, paddingBottom: curseurs ? 6 : 0 }}>
+          <div style={{ ...S.commandes, background: CH.rangee, height: 44 }}>
             {/* Rangée de 44 px, boutons de 38 px visuels (maquette-jeu.html) ;
-                la zone de tap reste à 46 px par un débord invisible. Pendant la
-                phase du cochonnet, un seul bouton à la place de la paire. */}
+                la zone de tap reste à 46 px par un débord invisible. À la
+                donnée, quatre coups à la place de POINTER/TIRER ; pendant la
+                phase du cochonnet, la place du bouton devient une plaque. */}
             <div style={{ ...S.rangee, gap: 6 }}>
               {cochToThrow ? (
-                <button className="bp bj" disabled={!peutLancer} style={S.boutonJeu} onClick={() => throwBoule()}>LANCER LE COCHONNET</button>
+                lancer === "donnee" ? (
+                  <div style={S.plaquePose}>Pose le cochonnet</div>
+                ) : (
+                  <button className="bp bj" disabled={!peutLancer} style={S.boutonJeu} onClick={() => throwBoule()}>LANCER LE COCHONNET</button>
+                )
+              ) : lancer === "donnee" ? (
+                ORDRE_COUPS.map(c => (
+                  <button key={c} className={(coup === c ? "bp" : "bs") + " bj"} disabled={!peutLancer}
+                          style={S.boutonCoup} onClick={() => setCoup(c)}>
+                    {COUPS_DONNEE[c].nom.toUpperCase()}
+                  </button>
+                ))
               ) : (
                 <>
                   <button className={(mode === "point" ? "bp" : "bs") + " bj"} disabled={!peutLancer} style={S.boutonJeu} onClick={() => setMode("point")}>POINTER</button>
@@ -3668,23 +3989,6 @@ export default function Petanque() {
               )}
               <button className="bs bj" style={S.boutonOptions} aria-label="Options" title="Options" onClick={() => setOptions(true)}><Ico nom="engrenage" taille={19} /></button>
             </div>
-            {curseurs && (
-              <div style={S.plaqueCurseurs}>
-                <div style={S.ligneCurseur}>
-                  <span style={S.etiquetteCurseur}>DIRECTION</span>
-                  <input type="range" min={-T.angleMax} max={T.angleMax} value={angle} disabled={!peutLancer} onChange={e => setAngle(+e.target.value)} />
-                </div>
-                <div style={S.ligneCurseur}>
-                  <span style={S.etiquetteCurseur}>{!cochToThrow && mode === "tir" ? "DISTANCE" : "FORCE"}</span>
-                  <input type="range" min={25} max={100} value={power} disabled={!peutLancer} onChange={e => setPower(+e.target.value)} />
-                </div>
-                {!cochToThrow && (
-                  <button className="bp" disabled={!peutLancer} style={{ width: "100%", minHeight: 44, padding: "8px 10px" }} onClick={() => throwBoule()}>
-                    {mode === "tir" ? "TIRER !" : "LANCER"}
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         </>
       )}
@@ -3873,13 +4177,37 @@ const styles = {
   // vertical — le terrain descend jusqu'à elle (cotes de maquette-jeu.html)
   commandes: { display: "flex", flexDirection: "column", gap: 4, padding: "0 6px", boxSizing: "border-box", flexShrink: 0, justifyContent: "center", background: "#232919" },
   boutonJeu: { flex: 1, height: 38, minHeight: 38, padding: "0 8px", fontSize: 14, letterSpacing: 1.5 },
-  boutonOptions: { width: 38, height: 38, minHeight: 38, padding: 0, flexShrink: 0 },
-  plaqueCurseurs: {
+  // Quatre coups au lieu de deux : à 390 px il reste 77 px par bouton une fois
+  // l'engrenage et les gouttières retirés. « DEMI-PORTÉE » n'y tient pas en
+  // 14 px, la typo descend donc à 11 px — même hauteur, même zone de tap.
+  boutonCoup: { flex: 1, height: 38, minHeight: 38, padding: "0 2px", fontSize: 11, letterSpacing: 0.2 },
+  // Phase cochonnet à la donnée : la place du bouton devient une plaque qui
+  // ne se clique pas. Même hauteur, pour que la rangée ne bouge pas d'un pixel.
+  plaquePose: {
+    flex: 1, height: 38, display: "flex", alignItems: "center", justifyContent: "center",
     background: CREME, color: NUIT, border: `2px solid ${NUIT}`, borderRadius: 4,
-    boxShadow: "0 3px 0 rgba(0, 0, 0, 0.35)", padding: "4px 8px 6px", display: "flex", flexDirection: "column", gap: 2,
+    boxShadow: "0 2px 0 rgba(0, 0, 0, 0.35)", boxSizing: "border-box",
+    fontFamily: "'Oswald', sans-serif", fontSize: 13, fontWeight: 600, letterSpacing: 1,
   },
-  ligneCurseur: { display: "flex", alignItems: "center", gap: 8, minHeight: 32 },
-  etiquetteCurseur: { fontSize: 11, fontWeight: 600, letterSpacing: 1.5, width: 78, flexShrink: 0 },
+  // La ligne d'aide du geste : plaque discrète, au bas du terrain, en
+  // surimpression — elle ne prend pas un pixel au terrain.
+  aideGeste: {
+    position: "absolute", left: 6, right: 6, bottom: 6, zIndex: 4, boxSizing: "border-box",
+    background: CREME, color: NUIT, border: `2px solid ${NUIT}`, borderRadius: 4,
+    boxShadow: "0 2px 0 rgba(0, 0, 0, 0.3)", fontFamily: "'Oswald', sans-serif",
+    fontSize: 12, fontWeight: 600, letterSpacing: 0.5, opacity: 0.92,
+    padding: "5px 10px", textAlign: "center", whiteSpace: "nowrap", pointerEvents: "none",
+  },
+  // Le retour après le coup : même plaque, mais au milieu du terrain — c'est
+  // un verdict, pas une consigne.
+  retourGeste: {
+    position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: 8, zIndex: 5,
+    background: CREME, color: NUIT, border: `2px solid ${NUIT}`, borderRadius: 4,
+    boxShadow: "0 3px 0 rgba(0, 0, 0, 0.35)", fontFamily: "'Oswald', sans-serif",
+    fontSize: 14, fontWeight: 600, letterSpacing: 1,
+    padding: "7px 16px", whiteSpace: "nowrap", pointerEvents: "none",
+  },
+  boutonOptions: { width: 38, height: 38, minHeight: 38, padding: 0, flexShrink: 0 },
   // Le fronton du boulodrome
   // LE BANDEAU REPLIÉ, planté sur les poteaux dans la bande fixe
   bandeauCompteur: {

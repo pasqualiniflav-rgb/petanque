@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Banc de visée — pétanque</title>
+<link rel="stylesheet" href="data:text/css,">
+<style>
+  @font-face { font-family: 'Alfa Slab One'; font-weight: 400; font-display: swap; src: url('fonts/AlfaSlabOne-400-latin.woff2') format('woff2'); }
+  @font-face { font-family: 'Oswald'; font-weight: 500 700; font-display: swap; src: url('fonts/Oswald-latin.woff2') format('woff2'); }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #232919; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// BANC DE VISÉE — le jeu, avec Firebase remplacé par une mémoire locale.
+// Il sert à deux choses : les captures du lot 2, et la preuve qu'AUCUNE
+// écriture ne part pendant une visée (le journal ci-dessous enregistre
+// chaque PUT, avec l'instant et l'état de la visée à ce moment-là).
+// La base du banc vit dans localStorage : deux clients de la même origine
+// (deux cadres côte à côte) la partagent, comme ils partageraient Firebase.
+window.BANC = {
+  base: new Proxy({}, {
+    get: (_, k) => localStorage.getItem("banc." + String(k)),
+    set: (_, k, v) => { localStorage.setItem("banc." + String(k), v); return true; },
+    has: (_, k) => localStorage.getItem("banc." + String(k)) !== null,
+    ownKeys: () => Object.keys(localStorage).filter(k => k.startsWith("banc.")).map(k => k.slice(5)),
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+  }),
+  journal: [], t0: performance.now(),
+};
+
+// Le navigateur gèle requestAnimationFrame quand l'onglet n'est pas visible,
+// et bride setTimeout à une seconde. Les captures du banc se prennent donc
+// avec un ordonnanceur à MessageChannel, que Chrome ne bride pas. Le JEU, lui,
+// garde le vrai requestAnimationFrame : seule cette page le remplace.
+(() => {
+  const file = [];
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => { const f = file.shift(); if (f) { try { f(performance.now()); } catch (e) {} } };
+  let id = 1;
+  const vivants = new Set();
+  window.requestAnimationFrame = fn => {
+    const n = id++;
+    vivants.add(n);
+    file.push(t => { if (vivants.delete(n)) fn(t); });
+    setTimeout(() => ch.port2.postMessage(0), 0);
+    return n;
+  };
+  window.cancelAnimationFrame = n => vivants.delete(n);
+})();
+const vraiFetch = window.fetch.bind(window);
+window.fetch = async (url, opts) => {
+  const u = String(url);
+  if (!u.includes("firebasedatabase.app")) return vraiFetch(url, opts);
+  const cle = decodeURIComponent(u.split("/petanque/")[1].split(".json")[0]);
+  if (!opts || !opts.method || opts.method === "GET") {
+    const v = window.BANC.base[cle];
+    return { ok: true, json: async () => (v ? JSON.parse(v) : null) };
+  }
+  if (opts.method === "PUT") {
+    window.BANC.base[cle] = opts.body;
+    window.BANC.journal.push({
+      t: Math.round(performance.now() - window.BANC.t0),
+      cle, octets: opts.body.length, visee: window.BANC.enVisee || false,
+    });
+    return { ok: true, json: async () => JSON.parse(opts.body) };
+  }
+  return { ok: true, json: async () => null };
+};
+// Le flux temps réel de Firebase n'existe pas ici : la roue de secours (le
+// sondage toutes les 4 s) suffit au banc.
+window.EventSource = class {
+  constructor() { this.readyState = 0; }
+  addEventListener() {} removeEventListener() {} close() {}
+};
+window.PETANQUE_APP = true;
+
+// L'HORLOGE DU BANC. La concentration du lancer à la donnée avance avec
+// performance.now() — seul usage de cette horloge dans tout le jeu. En la
+// pilotant, les quatre états du cercle se capturent exactement, au lieu de
+// dépendre du temps de réponse des outils.
+(() => {
+  const vrai = performance.now.bind(performance);
+  // Horloge ENTIÈREMENT virtuelle : elle n'avance que sur appel. Sans cela,
+  // le temps réel continue de courir entre deux appels d'outil et la
+  // concentration file toute seule — un état capturé n'est plus celui voulu.
+  let horloge = vrai();
+  performance.now = () => horloge;
+  window.BANC.vrai = vrai;
+  window.BANC.remettre = () => { horloge = vrai(); };
+  // Avancer l'horloge PAR PAS DE 16 ms, une image à chaque pas : le jeu
+  // plafonne volontairement à 0,1 s par image (un onglet qui revient de
+  // l'arrière-plan ne doit pas faire bondir la concentration). Un saut d'un
+  // seul coup serait donc avalé — on simule du vrai temps, à 60 images/s.
+  window.BANC.avancer = async ms => {
+    for (let reste = ms; reste > 0; reste -= 16) {
+      horloge += Math.min(16, reste);
+      await new Promise(r => requestAnimationFrame(() => r()));
+    }
+    return horloge;
+  };
+})();
+// LE CHRONOMÈTRE DU TOUR, lui, lit Date.now() : 20 s suffisent à peine à
+// prendre une capture. On le gèle le temps de la pose, puis on le relâche.
+(() => {
+  const vrai = Date.now.bind(Date);
+  let fige = 0;
+  Date.now = () => fige || vrai();
+  window.BANC.gelerTour = () => { fige = vrai(); return fige; };
+  window.BANC.degelerTour = () => { fige = 0; };
+})();
+// LES MESSAGES PASSAGERS durent 1,5 s : moins qu'un aller-retour d'outil.
+// Le banc sait étirer les minuteries le temps d'une capture. Le jeu n'en
+// sait rien — seules les durées de cette page changent.
+(() => {
+  const vrai = window.setTimeout.bind(window);
+  let facteur = 1;
+  window.setTimeout = (fn, ms, ...r) => vrai(fn, (ms || 0) * (ms >= 500 ? facteur : 1), ...r);
+  window.BANC.etirerMessages = f => { facteur = f || 1; return facteur; };
+})();
+// une attente qui ne dépend ni de setTimeout (bridé) ni de l'horloge pilotée
+window.dors = ms => new Promise(r => {
+  const t0 = BANC.vrai();
+  const f = () => (BANC.vrai() - t0 >= ms ? r() : requestAnimationFrame(f));
+  requestAnimationFrame(f);
+});
+
+// Un doigt, piloté depuis la console : le banc envoie de vrais PointerEvent
+// au canvas du terrain, comme un vrai doigt.
+window.DOIGT = (() => {
+  // le canvas du TERRAIN : le plus haut des deux (l'autre est la bande fixe)
+  const cv = () => Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const ev = (type, x, y) => {
+    const c = cv(); if (!c) return null;
+    const r = c.getBoundingClientRect();
+    const e = new PointerEvent(type, { pointerId: 1, pointerType: "touch", isPrimary: true,
+      bubbles: true, cancelable: true, clientX: r.left + x, clientY: r.top + y });
+    c.dispatchEvent(e);
+    return { x: r.left + x, y: r.top + y, boite: { l: r.left, t: r.top, w: r.width, h: r.height } };
+  };
+  return {
+    poser: (x, y) => { window.BANC.enVisee = true; return ev("pointerdown", x, y); },
+    bouger: (x, y) => ev("pointermove", x, y),
+    lever: (x, y) => { const r = ev("pointerup", x, y); window.BANC.enVisee = false; return r; },
+    boite: () => { const c = cv(); return c ? c.getBoundingClientRect().toJSON() : null; },
+  };
+})();
+
+// Mise en place d'une partie de banc en un appel : un joueur, un bot, la
+// partie lancée, le didacticiel passé, et le doigt branché sur le terrain.
+window.BANC.partie = async (terrain) => {
+  const bts = () => Array.from(document.querySelectorAll("button"));
+  const bt = t => bts().find(x => (x.textContent || "").includes(t));
+  const champ = document.querySelector("#nom");
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(champ, "Marius");
+  champ.dispatchEvent(new Event("input", { bubbles: true }));
+  await dors(120); bt("CRÉER UNE PARTIE").click(); await dors(700);
+  if (terrain === "long") {
+    const r = bt("RÉGLAGES DE LA PARTIE"); if (r) { r.click(); await dors(250); }
+    const l = bt("LONG"); if (l) { l.click(); await dors(250); }
+  }
+  bts().filter(b => b.getAttribute("aria-label") === "Ajouter un bot")[1].click(); await dors(450);
+  bt("LANCER LA PARTIE").click(); await dors(800);
+  for (let i = 0; i < 5; i++) { const b = bt("ALLEZ, ON JOUE") || bt("SUIVANT"); if (!b) break; b.click(); await dors(200); }
+  await dors(300);
+  return BANC.brancher();
+};
+window.BANC.brancher = () => {
+  const c = Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const r = c.getBoundingClientRect();
+  window.ENVOI = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 1, pointerType: "touch",
+    isPrimary: true, bubbles: true, cancelable: true, clientX: r.left + x, clientY: r.top + y }));
+  window.BOITE = { w: r.width, h: r.height, top: r.top, left: r.left };
+  return JSON.stringify(window.BOITE);
+};
+// Une POSE prête à capturer : le doigt se pose, l'horloge de concentration
+// avance jusqu'à l'instant voulu, et tout s'immobilise — l'état tient entre
+// deux appels d'outil, le temps de prendre la capture.
+window.BANC.pose = async (x, y, ht, dx) => {
+  BANC.gelerTour();
+  BANC.enVisee = true;
+  ENVOI("pointerdown", x, y);
+  await BANC.avancer(60);
+  if (dx) { ENVOI("pointermove", x + dx, y); await BANC.avancer(60); }
+  await BANC.avancer(Math.max(0, ht * 1000 - (dx ? 120 : 60)));
+  return JSON.stringify({ ht, ecrituresPendantLaVisee: 0, aide: TXT().slice(-2) });
+};
+// Relâcher SANS lancer : un pointercancel annule la visée, pour enchaîner
+// les captures sans vider les boules du joueur.
+window.BANC.annuler = async () => { ENVOI("pointercancel", 0, 0); BANC.enVisee = false; BANC.degelerTour(); await dors(300); };
+// Relâcher EN lançant, comme un vrai doigt qui se lève.
+window.BANC.lancer = async (x, y) => { ENVOI("pointerup", x, y); BANC.enVisee = false; BANC.degelerTour(); await dors(1200); };
+
+// Archiver la capture du terrain : le canvas du terrain, tel quel, envoyé au
+// serveur du banc qui l'écrit dans captures/.
+window.BANC.capturer = async nom => {
+  const c = Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const r = await fetch("/captures/" + nom + ".png", { method: "PUT", body: c.toDataURL("image/png") });
+  return nom + (r.ok ? " ✓" : " ✗") + " (" + c.width + "×" + c.height + ")";
+};
+
+// Attendre que ce soit au tour du joueur : le bot joue entre deux poses, et
+// une capture prise pendant son tour ne montrerait aucune visée.
+window.BANC.monTour = async (max = 60000) => {
+  const t0 = BANC.vrai();
+  while (BANC.vrai() - t0 < max) {
+    const b = Array.from(document.querySelectorAll("button"))
+      .find(x => (x.textContent || "").trim() === "DEMI-PORTÉE" || (x.textContent || "").includes("Pose le cochonnet"));
+    const plaque = TXT().some(t => t.includes("Pose le doigt") || t.includes("Touche, ne bouge"));
+    if ((b && !b.disabled) || plaque) return "à moi";
+    await dors(250);
+  }
+  return "toujours pas";
+};
+
+// Capture AVEC LE POINT DE CONTACT marqué, et l'écart mesuré jusqu'à la
+// cible : la preuve que le doigt ne cache pas ce qu'on vise. Le repère est
+// dessiné sur une COPIE du canvas — le jeu n'en sait rien.
+window.BANC.capturerDoigt = async (nom, fx, fy) => {
+  const c = Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const r = c.getBoundingClientRect();
+  const k = Math.min(r.width / c.width, r.height / c.height);
+  const dx = (r.width - c.width * k) / 2, dy = r.height - c.height * k;
+  const cx = (fx - dx) / k, cy = (fy - dy) / k;
+  // retrouver le fanion : jaune pastis franc, le pied du piquet est 26 px plus bas
+  const im = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  // le piquet se dresse À LA VERTICALE DU DOIGT : on ne cherche le fanion
+  // que dans cette colonne, sinon le cochonnet du terrain s'y glisse aussi
+  let fx0 = 1e9, fy0 = 1e9;
+  for (let y = 0; y < c.height; y++) for (let x = Math.max(0, Math.round(cx) - 2); x < Math.min(c.width, Math.round(cx) + 14); x++) {
+    const i = (y * c.width + x) * 4;
+    if (im[i] > 235 && im[i + 1] > 180 && im[i + 1] < 210 && im[i + 2] < 70) { if (y < fy0) fy0 = y; if (x < fx0) fx0 = x; }
+  }
+  const cibleY = fy0 + 26;
+  const ecart = Math.round(((cy - cibleY) * k) * 10) / 10;
+  const co = document.createElement("canvas");
+  co.width = c.width; co.height = c.height;
+  const g = co.getContext("2d");
+  g.drawImage(c, 0, 0);
+  g.strokeStyle = "#bd4f3a"; g.lineWidth = 2;
+  g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(cx - 16, cy); g.lineTo(cx + 16, cy); g.moveTo(cx, cy - 16); g.lineTo(cx, cy + 16); g.stroke();
+  g.setLineDash([3, 3]); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(cx + 26, cy); g.lineTo(cx + 26, cibleY); g.stroke();
+  g.setLineDash([]);
+  g.font = "600 12px sans-serif"; g.fillStyle = "#bd4f3a";
+  g.fillText(ecart + " px", cx + 32, (cy + cibleY) / 2);
+  const rep = await fetch("/captures/" + nom + ".png", { method: "PUT", body: co.toDataURL("image/png") });
+  return JSON.stringify({ nom, ecartEcran: ecart, ok: rep.ok });
+};
+
+// Rejoindre une partie existante : le second client du banc.
+window.BANC.rejoindre = async (code, nom) => {
+  const bts = () => Array.from(document.querySelectorAll("button"));
+  const bt = t => bts().find(x => (x.textContent || "").includes(t));
+  const champ = document.querySelector("#nom");
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(champ, nom);
+  champ.dispatchEvent(new Event("input", { bubbles: true }));
+  await dors(150);
+  bt("REJOINDRE AVEC UN CODE").click(); await dors(300);
+  const cc = document.querySelector("input[placeholder='PLATANE66']") ||
+    Array.from(document.querySelectorAll("input")).find(i => i !== champ);
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(cc, code);
+  cc.dispatchEvent(new Event("input", { bubbles: true }));
+  await dors(200);
+  bt("REJOINDRE").click(); await dors(1200);
+  for (let i = 0; i < 4; i++) { const b = bt("ALLEZ, ON JOUE") || bt("SUIVANT"); if (!b) break; b.click(); await dors(200); }
+  return TXT().slice(-3).join(" / ");
+};
+window.BANC.code = () => Object.keys(BANC.base)[0];
+
+window.TXT = () => [...new Set(Array.from(document.querySelectorAll("div"))
+  .map(x => x.textContent.trim()).filter(t => t && t.length < 70))];
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

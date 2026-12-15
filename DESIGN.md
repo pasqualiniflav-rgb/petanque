@@ -129,6 +129,14 @@ Messages passagers : plaque émaillée, sur le terrain comme ailleurs.
 - Flèche de visée : **direction seule**, style distinct par mode —
   pointé : trait plein sable foncé ; tir : trait pointillé. Aucune jauge de
   force affichée, aucun point de chute : la distance se jauge au geste.
+  **Cette règle vaut pour la fronde.**
+- **Exception — lancer à la donnée** : la cible et le cercle de précision
+  s'affichent pendant la visée, **au lanceur seul**. Aucune jauge de force.
+  C'est le principe même du coup : le joueur ne règle plus de force, il pose
+  l'endroit où la boule doit tomber, et le cercle lui montre la main qu'il a
+  ce jour-là. Rien n'en part vers les autres joueurs : ni cible, ni cercle,
+  ni concentration. En mode Donnée, le repère de direction disparaît —
+  la cible le remplace.
 - Boule en vol (tir) : grossit nettement, son ombre se détache au sol,
   fine traînée — on doit *voir* qu'elle vole.
 

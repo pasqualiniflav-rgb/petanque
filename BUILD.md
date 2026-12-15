@@ -23,6 +23,38 @@ Puis committer `app.js` (et `App.jsx`). GitHub Pages redéploie tout seul.
   React global chargé par CDN dans `index.html`
 - Vérification rapide : `node --check app.js`
 
+## Le banc de visée (captures et preuves d'interface)
+
+Ce qui se voit à l'écran ne se prouve pas en Node. `banc-visee.html` charge
+le jeu avec Firebase remplacé par une base locale : il journalise chaque
+écriture (avec l'état de la visée au moment où elle part), pilote un doigt
+sur le terrain, et sait figer l'horloge de la concentration pour capturer
+exactement l'état voulu. `banc-deux-clients.html` ouvre deux clients côte à
+côte sur la même base — c'est la preuve que la visée de l'un n'atteint pas
+l'écran de l'autre.
+
+```bash
+python3 banc-serveur.py 8765
+```
+
+Puis `http://localhost:8765/banc-visee.html` (ou `banc-deux-clients.html`).
+Le serveur accepte les PUT sur `/captures/<nom>.png` : `BANC.capturer(nom)`
+y dépose le terrain, `capturerDeux(nom)` les deux clients. Les captures du
+lot 2 sont dans `captures/`.
+
+Depuis la console :
+
+- `BANC.partie()` / `BANC.partie('long')` — une partie prête à jouer
+- `BANC.pose(x, y, ht)` — doigt posé, concentration avancée à `ht` secondes
+- `BANC.annuler()` / `BANC.lancer(x, y)` — relâcher sans lancer, ou en lançant
+- `BANC.capturer(nom)` / `BANC.capturerDoigt(nom, x, y)` — archiver
+- `BANC.journal` — les écritures, avec leur instant
+
+Le banc remplace `requestAnimationFrame`, `performance.now` et `Date.now` :
+un onglet masqué gèle les animations, et une horloge qui court toute seule
+rend les captures irreproductibles. **Le jeu, lui, n'est pas touché** — ces
+remplacements vivent dans la page du banc.
+
 ## Tests numériques de la physique
 
 `tests/portees.js` rejoue des lancers hors navigateur sur les deux
@@ -90,6 +122,20 @@ que la dispersion tire uniformément dans son ellipse.
 
 ```bash
 npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
+```
+
+`tests/visee.js` vérifie le geste du lancer à la donnée hors navigateur :
+que `deprojeter` est l'inverse exact de `projeter` (1 000 points, deux
+terrains), que la fenêtre de la vue du dessus fait un aller-retour exact,
+que la machine du geste respecte ses seuils (un tap de moins de 0,25 s pose
+la cible sans lancer, la cible se pose 84 px au-dessus du doigt, un nouveau
+toucher l'ajuste en relatif, un glissé de plus de 7 px remet la
+concentration à zéro), que la fronde donne le même couple (angle, force)
+qu'au commit de départ sur 50 gestes, et que les couleurs de la visée sont
+déclarées dans les deux chartes.
+
+```bash
+npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
 ```
 
 `tests/carreau.js` mesure, pour une boule cible posée à différentes

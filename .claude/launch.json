@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "petanque",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["banc-serveur.py", "8765"],
+      "port": 8765
+    }
+  ]
+}

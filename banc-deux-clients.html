@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Deux clients côte à côte — banc de visée</title>
+<style>
+  html, body { margin: 0; background: #11150c; height: 100%; overflow: hidden;
+    font-family: 'Oswald', -apple-system, sans-serif; color: #f2ecdc; }
+  .rangee { display: flex; gap: 10px; padding: 10px; box-sizing: border-box; height: 100%; }
+  .client { display: flex; flex-direction: column; gap: 6px; }
+  .nom { font-size: 13px; letter-spacing: 1.5px; text-align: center; }
+  iframe { width: 390px; height: 844px; border: 2px solid #f2ecdc; background: #232919; }
+</style>
+</head>
+<body>
+<div class="rangee">
+  <div class="client"><div class="nom">CLIENT A — MARIUS (il vise)</div><iframe id="a" src="banc-visee.html?client=a"></iframe></div>
+  <div class="client"><div class="nom">CLIENT B — FANNY (elle regarde)</div><iframe id="b" src="banc-visee.html?client=b"></iframe></div>
+</div>
+<script>
+  window.A = () => document.getElementById('a').contentWindow;
+  window.B = () => document.getElementById('b').contentWindow;
+  // Les deux terrains, côte à côte, dans une seule image : la preuve que la
+  // visée de A n'existe pas chez B.
+  window.capturerDeux = async (nom) => {
+    const terrain = w => Array.from(w.document.querySelectorAll('canvas'))
+      .sort((x, y) => y.getBoundingClientRect().height - x.getBoundingClientRect().height)[0];
+    const ca = terrain(A()), cb = terrain(B());
+    const marge = 10, titre = 26;
+    const co = document.createElement('canvas');
+    co.width = ca.width + cb.width + marge * 3;
+    co.height = Math.max(ca.height, cb.height) + titre + marge * 2;
+    const g = co.getContext('2d');
+    g.fillStyle = '#11150c'; g.fillRect(0, 0, co.width, co.height);
+    g.fillStyle = '#f2ecdc'; g.font = "600 13px 'Oswald', sans-serif"; g.textAlign = 'center';
+    g.fillText('CLIENT A — MARIUS (il vise)', marge + ca.width / 2, titre - 8);
+    g.fillText('CLIENT B — FANNY (elle regarde)', marge * 2 + ca.width + cb.width / 2, titre - 8);
+    g.drawImage(ca, marge, titre);
+    g.drawImage(cb, marge * 2 + ca.width, titre);
+    g.strokeStyle = '#f2ecdc'; g.lineWidth = 2;
+    g.strokeRect(marge, titre, ca.width, ca.height);
+    g.strokeRect(marge * 2 + ca.width, titre, cb.width, cb.height);
+    const r = await fetch('/captures/' + nom + '.png', { method: 'PUT', body: co.toDataURL('image/png') });
+    return nom + (r.ok ? ' ✓' : ' ✗');
+  };
+</script>
+</body>
+</html>

@@ -1,6 +1,11 @@
 // LE SECOND RENDU : vue à la 3ᵉ personne, caméra basse derrière le cercle.
 // Il ne touche à rien de la physique : c'est une PROJECTION à l'affichage.
 // Aucune coordonnée écran ne remonte dans le moteur.
+//
+// Il porte aussi `dessinerVisee`, la cible et le cercle du lancer à la
+// donnée : les DEUX rendus l'appellent, avec leur propre conversion terrain
+// → écran. Un seul dessin, donc un seul endroit à corriger — et la vue du
+// dessus et la vue joueur ne peuvent pas diverger.
 import { charteDe } from "./chartes.js";
 
 // Un seul point d'entrée pour la projection. Il prend une position du
@@ -25,21 +30,107 @@ export function projeter(v, T, x, y) {
   const k = v.f / (v.f + d);
   return { x: v.cx + (x - T.W / 2) * k * v.ex, y: v.horizon + (v.bas - v.horizon) * k, k };
 }
+// L'INVERSE EXACT de `projeter` : un point de l'écran → le terrain. C'est par
+// lui que le doigt devient une cible, et par lui seul : aucune coordonnée
+// écran ne descend plus bas. On remonte k depuis l'ordonnée, la distance
+// depuis k, puis l'abscisse depuis les deux.
+export function deprojeter(v, T, x, y) {
+  const k = (y - v.horizon) / (v.bas - v.horizon);
+  if (!(k > 0)) return null;                 // au-dessus de l'horizon : aucun sol
+  const d = (v.f * (1 - k)) / k;
+  return { x: T.W / 2 + (x - v.cx) / (k * v.ex), y: v.cam - d };
+}
 // Où doit se tenir la caméra à cette image : derrière la boule qui vole,
 // sinon derrière le cercle. Entièrement déduit de l'état déjà partagé —
 // qui joue, ce qu'il lance, où la boule en est. Rien de neuf à diffuser.
-export function cameraVisee(T, corps, depart, precedent) {
+// `viseeY` : pendant la concentration du lancer à la donnée, la caméra
+// avance vers la cible au lieu de rester au cercle. Elle revient d'elle-même
+// dès que l'appelant cesse de le passer — le doigt bouge, ou la boule part.
+export function cameraVisee(T, corps, depart, precedent, viseeY) {
   let cible = null, vmax = 0.6;
   for (const b of corps) {
     if (b.dead) continue;
     const sp = Math.hypot(b.vx || 0, b.vy || 0);
     if (sp > vmax) { vmax = sp; cible = b; }
   }
-  const repos = depart.y;
+  const repos = viseeY == null ? depart.y : viseeY;
   const voulu = cible ? Math.min(repos, cible.y + T.L * 0.14) : repos;
   if (precedent == null) return voulu;
   // lissage : la caméra décroche et revient sans à-coup
   return precedent + (voulu - precedent) * (cible ? 0.18 : 0.08);
+}
+
+
+// ---------- La visée à la donnée, commune aux deux rendus ----------
+// `d` décrit la visée EN COORDONNÉES TERRAIN : la cible, les deux demi-axes
+// du cercle de précision, la direction du lancer et l'état du cercle. Seule
+// `d.doigt` est en pixels d'écran — c'est un doigt, pas un point du terrain.
+// `versEcran(x, y)` rend { x, y, k } : la conversion propre à chaque rendu
+// (k = 1 de dessus, l'échelle de perspective en vue joueur).
+const RAYON_CIBLE = 22;   // deux rayons de boule : l'anneau fait une boule
+
+function polygoneTerrain(ctx, versEcran, pts) {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const p = versEcran(pts[i][0], pts[i][1]);
+    i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+  }
+  ctx.closePath();
+}
+
+export function dessinerVisee(ctx, d, charte, versEcran) {
+  if (!d || !d.cible) return;
+  const C = charteDe(charte), D = C.donnee, cib = d.cible;
+  const c = versEcran(cib.x, cib.y);
+  const k = c.k == null ? 1 : c.k;
+  ctx.save();
+
+  // LE CERCLE DE PRÉCISION, grand axe le long du lancer. Il n'existe que le
+  // doigt posé : c'est la main du joueur qu'il montre, pas la cible.
+  if (d.drag && d.lat > 0) {
+    const e = D[d.etat] || D.libre;
+    const pts = [];
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const sp = Math.sin(a) * d.prof, sl = Math.cos(a) * d.lat;
+      pts.push([cib.x + d.ux * sp + d.uy * sl, cib.y + d.uy * sp - d.ux * sl]);
+    }
+    polygoneTerrain(ctx, versEcran, pts);
+    ctx.fillStyle = e.fond; ctx.fill();
+    ctx.setLineDash(e.tirets); ctx.lineWidth = e.ep; ctx.strokeStyle = e.trait; ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // L'ANNEAU POINTILLÉ de la cible
+  const anneau = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    anneau.push([cib.x + Math.cos(a) * RAYON_CIBLE, cib.y + Math.sin(a) * RAYON_CIBLE]);
+  }
+  polygoneTerrain(ctx, versEcran, anneau);
+  ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = D.anneau; ctx.stroke();
+  ctx.setLineDash([]);
+
+  // LE FIL qui relie la cible au bout du doigt, pendant le réglage
+  if (d.drag && d.doigt) {
+    ctx.setLineDash([4, 4]); ctx.lineWidth = 2; ctx.strokeStyle = D.fil;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y + 6); ctx.lineTo(d.doigt.x, d.doigt.y - 30); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // LE PIQUET ET SON FANION, dessinés en dernier : ils doivent se voir
+  // au-dessus du doigt, c'est tout l'intérêt de poser la cible plus haut.
+  const h = 26 * k, l = 9 * k;
+  ctx.lineWidth = 2; ctx.strokeStyle = D.piquet;
+  ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y - h); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y - h);
+  ctx.lineTo(c.x + l, c.y - h + l * 0.55);
+  ctx.lineTo(c.x, c.y - h + l * 0.9);
+  ctx.closePath();
+  ctx.fillStyle = D.fanion; ctx.fill();
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
 }
 
 const R_BOULE_VUE = 16; // les boules sont volontairement grossies
@@ -84,7 +175,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   ctx.stroke();
 
   // --- le repère de visée, en pointillés, partant du cercle
-  if (aim && aim.trace) {
+  if (aim && aim.trace && !aim.donnee) {   // en mode Donnée, le repère disparaît
     const rad = (aim.angle * Math.PI) / 180;
     ctx.save();
     ctx.strokeStyle = "rgba(107,87,58,0.6)"; ctx.lineWidth = 2;
@@ -117,6 +208,11 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     grad.addColorStop(1, ombrer(ton, -55));
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.arc(p.x, cy, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // --- la visée à la donnée : au lanceur seul, rien n'en part
+  if (aim && aim.donnee) {
+    dessinerVisee(ctx, aim.donnee, charte, (x, y) => projeter(v, T, x, y));
   }
 
   // --- la figure du lanceur, de dos, dans le cercle
