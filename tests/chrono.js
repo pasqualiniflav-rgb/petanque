@@ -126,10 +126,10 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
     const rnd = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 2000; i++) {
       const corps = lancerDonnee(T, "demi", c.cible, c.s, {}, rnd);
-      // le corps part du cercle vers son point de chute : on le retrouve
-      // par sa direction et son compteur de vol
+      // le corps part de la MAIN (lot 6 ter) vers son point de chute : on
+      // le retrouve par son origine, sa direction et son compteur de vol
       const v = Math.hypot(corps.vx, corps.vy);
-      const chute = { x: DEP.x + (corps.vx / v) * corps.air, y: DEP.y + (corps.vy / v) * corps.air };
+      const chute = { x: corps.x + (corps.vx / v) * corps.air, y: corps.y + (corps.vy / v) * corps.air };
       const dp = (chute.x - cible.x) * ux + (chute.y - cible.y) * uy;
       const dl = (chute.x - cible.x) * uy - (chute.y - cible.y) * ux;
       const r = Math.hypot(dp / prof, dl / lat);

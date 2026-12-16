@@ -593,6 +593,66 @@ Essai de Flavio sur iPhone, vidéo du 16 décembre. Cinq points, tous corrigés.
 - **Les deux premiers coups d'une partie paient l'échauffement** : compilation, caches de glyphes et de dégradés. Au processeur ralenti ×4, cela coûte une image à 50 ms. Le prototype fait de même. À revoir au lot 7 si l'iPhone le montre.
 - **Les traces du sable restent calculées dans les deux vues.** La vue joueur n'utilise pas le calque de la vue du dessus, mais l'y laisser coûte 0,1 ms par image et garde le terrain juste si l'on change de vue en pleine partie.
 
+## ⏱ Lot 6 ter — le temps et le roulé du prototype *(mission-lancer-donnee.md)*
+
+Deuxième essai au téléphone, vidéo du 16 décembre. Deux défauts, deux corrections de fond.
+
+### 1. Le temps est réel
+
+La boucle du lancer exécutait **un pas de physique par image affichée**. Sur un écran qui n'en sort que 30, la partie tournait à mi-vitesse — d'où le cochonnet de cinq secondes de la vidéo. Elle exécute maintenant autant de pas fixes de 1/60 s que le temps écoulé en contient (un accumulateur, quatre pas au plus par image, le reste passe à l'image suivante). La **suite** des pas ne change pas : la simulation reste la même sur tous les appareils, seul le nombre d'états dessinés change. Le geste du bras, qui se comptait en images, se compte en secondes. Caméra, poussière et retour lisaient déjà le temps réel.
+
+### 2. La physique du prototype, reprise
+
+Le lot 1 demandait de retrouver la **longueur** du roulé du prototype avec le frottement du jeu — une vitesse multipliée par 0,9582 à chaque image. Même longueur, mais pas la même course : une exponentielle part vite et traîne, un freinage constant part doucement et s'arrête net. Une roulette à 2 m repartait du sable à 17,7 m/s au lieu de 4,6 — la vitesse d'un tir. D'où la boule envoyée dans le coin du fond, dans la vidéo.
+
+Ce ne sont plus des lois à nous : ce sont celles d'`integrate` et `collide`, converties en pixels et en pas de 1/60 s.
+
+- **Au roulé** : freinage constant, 1,55 m/s² pour une boule, 2,4 pour le cochonnet ; arrêt sous 3 cm/s. `muRoll`, `atterrit`, `stopSeuil`, `amorti`, `skidMu`, `skidSeuil` et `tirAjust` ont disparu.
+- **À la chute** : la vitesse horizontale garde 1 − 0,9 sin²β (1 − 0,6 sin²β pour le cochonnet), β étant l'angle d'arrivée. Le corps emporte sa vitesse verticale au contact ; le moteur applique la loi.
+- **Le rebond** : si la chute laisse plus de 0,6 m/s à la verticale, la boule rebondit. Seule la plombée le fait — et c'est lui qui explique qu'elle s'arrête seize centimètres au-delà du point posé et roule deux fois moins qu'on ne le croirait. Le rebond est rasant (trois centimètres de haut, moins qu'un rayon) : la boule peut encore en toucher une autre pendant, comme dans le prototype où les chocs se jouent en trois dimensions.
+- **Aux chocs** : coefficient 0,5, séparation au prorata des masses inverses, masses du prototype (boule 1, cochonnet 0,04 — c'était 0,35).
+- **Le tir** est balistique comme les autres coups (26°), et non plus une ligne droite à vitesse fixe. Une donnée posée sur une boule reste un tir au fer : elle mord le sable un sous-pas avant le point posé.
+
+### 3. La boule part de la MAIN
+
+Trouvé en superposant les courbes, et non prévu par l'ordre de mission. Le jeu lançait depuis le centre du cercle ; le prototype lance depuis la main — en avant **et sur le côté**, l'épaule droite. Il en découle trois choses qu'on n'avait pas : le vol est plus court de la longueur du bras, la boule arrive **de biais** (elle dérive donc en roulant : 67 cm sur une roulette de 6,6 m), et surtout la balistique se calcule sur la vraie distance volée. Sans ce décalage, le vol partait 0,6 % trop vite et le roulé finissait vingt centimètres trop loin. L'orientation du lanceur dépend de la main, qui dépend de l'orientation : le prototype résout ce petit point fixe en trois tours, `mainDe` fait pareil, au même nombre de tours.
+
+### 4. Ce qui ne change pas
+
+Le cochonnet garde la cloche et l'arrêt du lot 6 bis (un dixième de la distance, 1,20 m au plus) : seule sa vitesse au sol est recalculée pour le nouveau freinage — à 1 mm près. La fronde garde ses portées. Les règles de jeu ne bougent pas.
+
+### Preuves du lot 6 ter
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| Le temps est réel | le même lancer, dans Chrome, à **60, 30 et 20 images par seconde** (`?reel&images=30`), sans dispersion : demi-portée à 4 m **159 pas / 2,650 s** aux trois cadences, suite des pas identique au bit près ; roulette à 2 m 193 / 192 / 192 pas (3,217 / 3,200 / 3,200 s) ; cochonnet à 7,5 m 176 / 175 / 175 pas. **Positions finales identiques à 0,000000 px.** Le pas d'écart est le dernier, celui où plus rien ne bouge |
+| Le roulé est celui du prototype | relevé image par image **dans le prototype en marche** (`banc-chrome.py releve`), pas une table. Vitesse juste après la chute : écart **0,0 à 0,9 %** sur cinq coups ; longueur du roulé **0,0 à 2,0 %** ; durée du roulé **0,0 à 4,5 %**. Ces valeurs sont inscrites dans `tests/donnee.js` : le banc les revérifie à chaque exécution |
+| Le lancer a la durée du prototype | demi-portée à 4 m **2,633 s** contre 2,617 (0,6 %), roulette à 2 m **3,250** contre 3,233 (0,5 %), plombée à 6,5 m **2,133** contre 2,133 (0,0 %), plombée à 6 m **2,033** contre 2,033 (0,0 %). Le tir à 7,5 m fait 2,450 contre 2,367 (3,5 %) : il meurt sur la ligne de fond, et une boule morte s'arrête net |
+| Les courbes se superposent | position et vitesse relevées à chaque image, recalées sur la chute (datée au millième des deux côtés) : **vitesse à 0,02 à 0,06 m/s près** (0,4 à 7,2 % — le pourcentage s'affole quand la boule ne roule plus qu'à 30 cm/s), **position à 2,0 à 9,2 cm** sur des lancers de 4 à 14 m. Les images de contact sont écartées : interpoler à travers une marche n'a pas de sens, et on le compte |
+| Les chocs sont ceux du prototype | trois situations rejouées des deux côtés — **voir le tableau ci-dessous** : 4 à 15 cm sur la boule lancée et la boule touchée, mais 1,47 m sur le cochonnet poussé et 99 cm sur la boule tirée. Écart assumé, expliqué plus bas |
+| Sur le téléphone | pour Flavio, avec `?mesure` |
+| Rien d'autre n'a cassé | **les onze bancs passent**. Portées de la fronde : écart de 0,2 à 0,5 % avec celles d'avant le lot (tableau ancien/nouveau dans `tests/portees.js`). Bots : Fada 30 px < Pointeur 39 px < Fanny 64 px — ils sont même un peu plus précis qu'avant (33 / 44 / 82) |
+
+### Les chocs, prototype contre jeu
+
+| Situation | Corps | Prototype (x, z) | Jeu (x, z) | Écart |
+| --- | --- | --- | --- | --- |
+| Demi-portée qui touche une boule | boule touchée | −0,217 / 6,326 | −0,142 / 6,368 | 8,5 cm |
+| | boule lancée | −0,048 / 5,610 | −0,087 / 5,596 | 4,1 cm |
+| Roulette dans le groupe du cochonnet | cochonnet | −0,735 / 7,531 | −0,784 / 9,005 | **1,47 m** |
+| | boule lancée | −0,832 / 8,513 | −0,711 / 8,431 | 14,7 cm |
+| | boule de côté | −0,449 / 7,874 | −0,500 / 7,850 | 5,6 cm |
+| Tir au fer | boule tirée | −0,175 / 13,756 (morte) | −0,155 / 12,770 | **99 cm** |
+| | boule lancée | −0,001 / 7,519 | −0,016 / 8,031 | **51 cm** |
+
+### Écarts assumés
+
+1. **Les chocs restent dans le plan.** Le prototype les résout en trois dimensions : quand la boule tirée touche la cible, elle descend encore à 5,4 m/s et une part de l'impulsion part vers le sol — d'où le carreau sec du prototype (la lanceuse s'arrête net) là où le jeu lui laisse le quart de sa vitesse, soit cinquante centimètres de roulé. Le GENRE de résultat est le bon (carreau, cible envoyée jusqu'à la ligne de fond), le centimètre ne l'est pas. Le reprendre voudrait dire porter une hauteur dans l'état partagé et refaire `collide` en trois dimensions : c'est un lot à soi.
+2. **Un choc amplifie les quelques centimètres d'écart de trajectoire.** Le cochonnet fait quatre centimètres de large : cinq centimètres d'écart sur la ligne d'approche, et c'est un plein fer qui devient une frôlée. Les 1,47 m du tableau sont ce grossissement, pas une loi différente — la boule lancée, elle, s'arrête à 15 cm près.
+3. **Les courbes se superposent à 2–9 cm, pas à 5.** L'écart maximal tombe toujours autour de la chute, où une fraction d'image sépare les deux moteurs : à 7,7 m/s, une demi-image vaut six centimètres. Hors de ces images-là, la vitesse colle à 2 à 6 cm/s près.
+4. **Trouvé en passant, corrigé : deux joueurs pouvaient recevoir le même identifiant.** Il était fait de la milliseconde et d'un tirage sur mille ; à neuf joueurs, une table sur trente voyait deux identités se confondre — même identifiant, donc même numéro de maillot, et le jeu ne les distinguait plus. C'est ce qui faisait échouer `tests/figures.js` une fois sur quinze. Trente bits de hasard : trente exécutions d'affilée sans un échec.
+5. **La durée du vol se mesure mal côté prototype.** Son premier état relevé est déjà une image après le lâcher : les « chute (s) » du tableau en héritent d'un biais systématique de 2 à 5 %. Les durées de roulé et les durées totales, elles, sont datées des deux côtés et tombent à 0,0 %.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

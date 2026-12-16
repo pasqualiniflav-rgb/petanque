@@ -5,7 +5,7 @@
 // que la simulation reste déterministe et que la dispersion tire
 // uniformément dans son ellipse.
 //   npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
-import { TERRAINS, stepPhysics, corpsDonnee, volDonnee, dispersion,
+import { TERRAINS, stepPhysics, corpsDonnee, volDonnee, volDeLaMain, mainDe, dispersion,
          concentration, tirerChute, pxParMetre, departDe } from "../App.jsx";
 const R = 0.045 * 275;   // le rayon du prototype
 let echecs = 0;
@@ -21,17 +21,34 @@ const CALIB = {
 
 // Rejoue un corps seul et rapporte sa chute, son nombre d'images de vol et
 // son point d'arrêt.
+// Distance d'un point au SEGMENT [a, b].
+function auSegment(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  if (l2 < 1e-12) return Math.hypot(p.x - a.x, p.y - a.y);
+  let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
 function rejouer(T, corps, max = 4000) {
   const b = [corps];
-  let n = 0, chute = null;
+  let n = 0, chute = null, avant = { x: corps.x, y: corps.y };
   while (n < max) {
-    const avant = corps.air;
+    const depart = { x: corps.x, y: corps.y };
     const bouge = stepPhysics(b, T);
     n++;
-    if (avant > 0 && corps.air <= 0 && !chute) chute = { x: corps.x, y: corps.y, images: n };
+    // LE PREMIER CONTACT avec le sable. Il tombe au milieu d'une image :
+    // le moteur arrête le vol au pixel près, mais la boule roule ensuite
+    // le reste du pas. On garde donc le SEGMENT de l'image où elle touche
+    // — le point de chute est dessus. (Et depuis le lot 6 ter une plombée
+    // rebondit : `air` ne suffit plus, le corps compte ses contacts.)
+    if (!chute && corps.pose) {
+      chute = { x: corps.x, y: corps.y, images: n, a: depart, b: { x: corps.x, y: corps.y } };
+    }
+    avant = depart;
     if (!bouge) break;
   }
-  return { chute, arret: { x: corps.x, y: corps.y }, images: n, dead: !!corps.dead };
+  return { chute, arret: { x: corps.x, y: corps.y }, images: n, dead: !!corps.dead,
+           contacts: corps.pose || 0 };
 }
 
 // --- La formule close reproduit la table de calibrage ---------------
@@ -50,11 +67,12 @@ console.log("\n=== Le vol, contre la table de calibrage du prototype ===");
 
 for (const [cle, T] of Object.entries(TERRAINS)) {
   const pm = pxParMetre(T), utile = departDe(T).y;
-  // Ce que le seuil d'arrêt retranche au roulé : la boule s'arrête dès que
-  // sa vitesse passe sous stopSeuil, et la queue de la suite géométrique
-  // est perdue. C'est une perte en PIXELS, pas en pourcentage — d'où la
-  // tolérance « ±5 % + perte » ci-dessous.
-  const perte = T.stopSeuil / (1 - T.muRoll);
+  // Ce que la discrétisation retranche au roulé. Depuis le lot 6 ter le
+  // freinage est CONSTANT : la boule s'arrête sous 3 cm/s (0,14 px par
+  // image, soit 0,08 px de queue perdue), et chaque pas discret ampute
+  // d'un demi-pas — quelques pixels en tout. C'est une perte en PIXELS,
+  // pas en pourcentage : d'où la tolérance « ±5 % + perte ».
+  const perte = 6;
   console.log(`\n=== ${T.nom} : ${pm.toFixed(1)} px/m, ${(utile / pm).toFixed(2)} m utiles depuis le cercle ===`);
   console.log(`    seuil d'arrêt : ${perte.toFixed(1)} px retranchés au roulé`);
   console.log(`  coup        D     chute   images (att.)      roulé   attendu    écart`);
@@ -67,10 +85,14 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
     const cible = { x: dep.x, y: dep.y - airAttendu };      // droit devant, sans dispersion
     const corps = corpsDonnee(T, coup, cible, { team: "A" });
     const r = rejouer(T, corps);
-    const ecartChute = Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y);
-    const attImages = Math.round(volDonnee(coup, D).duree * 60);
+    const ecartChute = auSegment(cible, r.chute.a, r.chute.b);
+    // la durée du vol se compte sur la distance RÉELLEMENT volée, de la
+    // main au point posé — c'est elle que le moteur emploie
+    const attImages = Math.round(volDeLaMain(coup, mainDe(coup, 0, D).Dh).duree * 60);
     const rouleAttendu = CALIB[coup][D][1] * pm;
-    const roule = Math.hypot(r.arret.x - r.chute.x, r.arret.y - r.chute.y);
+    // le roulé se compte depuis l'endroit VISÉ : c'est là que la boule
+    // touche, c'est ce que mesure la table du prototype
+    const roule = Math.hypot(r.arret.x - cible.x, r.arret.y - cible.y);
     const sorti = r.dead || r.arret.y < 15;
     console.log(`  ${coup.padEnd(9)} ${String(D).padStart(2)}m  ${ecartChute.toFixed(3).padStart(7)}  ${String(r.chute.images).padStart(4)} (${String(attImages).padStart(4)})  ${roule.toFixed(0).padStart(8)}  ${rouleAttendu.toFixed(0).padStart(8)}  ${sorti ? "   (sort du terrain)" : ((roule - rouleAttendu) / Math.max(1, rouleAttendu) * 100).toFixed(1).padStart(7) + " %"}`);
     verif(ecartChute <= 1, `${coup} à ${D} m : chute à ${ecartChute.toFixed(3)} px de la visée`);
@@ -89,11 +111,15 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   const dist = 7.5 * 275;   // 7,5 m, la situation de référence du lot 6
   {
     let pireChute = 0, moindreChasse = 1e9, oùChasse = 0, unPas = 0;
+    // On balaie à partir de 1,8 m. En deçà, une donnée posée au pied du
+    // cercle n'est plus un tir mais une lobe de deux mètres : depuis le
+    // lot 6 ter le tir est balistique, il part donc tout doucement et ne
+    // chasse presque pas — c'est le prototype qui veut ça.
     const pasBalayage = 25;
-    for (let D = 300; D <= departDe(T).y - 300; D += pasBalayage) {
+    for (let D = 500; D <= departDe(T).y - 300; D += pasBalayage) {
       const cible = { x: T.W / 2, y: departDe(T).y - D };
       const seul = corpsDonnee(T, "tir", cible, {});
-      pireChute = Math.max(pireChute, Math.hypot(rejouer(T, seul).chute.x - cible.x, rejouer(T, corpsDonnee(T, "tir", cible, {})).chute.y - cible.y));
+      pireChute = Math.max(pireChute, auSegment(cible, rejouer(T, seul).chute.a, rejouer(T, corpsDonnee(T, "tir", cible, {})).chute.b));
       unPas = Math.max(unPas, (D / Math.ceil(D / T.vTir)) / T.subSteps);
       for (const dx of [0, 1.7, 9, -11]) {   // plein centre, de biais, en pleine face
         const c0 = { x: T.W / 2 + dx, y: departDe(T).y - D };
@@ -115,19 +141,19 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   // cinq ou six mètres qu'il parcourait.
   {
     const c0 = corpsDonnee(T, "coch", { x: T.W / 2, y: utile - 6 * pm }, {});
-    verif(Math.abs(c0.r - 0.02 * 275) < 1e-9 && c0.mass === 0.35 && c0.kind === "coch", `cochonnet : rayon ${c0.r}, masse ${c0.mass}, genre ${c0.kind}`);
+    verif(Math.abs(c0.r - 0.02 * 275) < 1e-9 && c0.mass === 0.04 && c0.kind === "coch", `cochonnet : rayon ${c0.r}, masse ${c0.mass}, genre ${c0.kind}`);
     let pireEcart = 0, pireRoule = 0, oùEcart = 0;
     for (let D = 6; D <= 10.001; D += 0.5) {
       const air = D * pm, cible = { x: T.W / 2, y: utile - air };
       const c = corpsDonnee(T, "coch", cible, {});
       const r = rejouer(T, c);
-      const roule = Math.hypot(r.arret.x - r.chute.x, r.arret.y - r.chute.y) / pm;
+      const roule = Math.hypot(r.arret.x - cible.x, r.arret.y - cible.y) / pm;
       const vise = Math.min(1.2, 0.10 * D);
       const ecart = Math.abs(roule - vise);
       if (ecart > pireEcart) { pireEcart = ecart; oùEcart = D; }
       pireRoule = Math.max(pireRoule, roule);
-      if (Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y) > 1) {
-        verif(false, `cochonnet à ${D} m : chute à ${Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y).toFixed(3)} px de la visée`);
+      if (auSegment(cible, r.chute.a, r.chute.b) > 1) {
+        verif(false, `cochonnet à ${D} m : chute à ${auSegment(cible, r.chute.a, r.chute.b).toFixed(3)} px de la visée`);
       }
       // la cloche du cochonnet est plus lente que celle d'une boule
       if (!(volDonnee("coch", D).duree > volDonnee("demi", D).duree * 1.1)) {
@@ -150,6 +176,48 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
     const haut = T.cochMax;
     verif(court !== null && court <= T.cochMin + 40 && loin >= haut,
       `cochonnet : la donnée couvre ${court === null ? "rien" : court.toFixed(0) + " à " + loin.toFixed(0)} px du cercle, soit la zone légale [${T.cochMin}, ${haut.toFixed(0)}]`);
+  }
+
+  // --- Le roulé est celui du prototype (lot 6 ter) --------------------
+  // Relevés dans le prototype lui-même, image par image, avec
+  // `banc-chrome.py prototype` : vitesse juste après la chute, longueur et
+  // durée du roulé. C'est la référence du lot 6 ter — plus une table de
+  // calibrage, mais le prototype en marche.
+  {
+    const PROTO = {           // coup, D → [v après (m/s), roulé (m), roulé (s)]
+      "roulette-2": [4.551, 6.664, 2.917],
+      "demi-4":     [2.974, 2.845, 1.900],
+      "demi-5":     [3.589, 4.146, 2.283],
+      "plombee-6":  [0.749, 0.179, 0.467],
+      "tir-7.5":    [5.419, 6.234, 1.467],
+    };
+    for (const [cas, [vp, rp, tp]] of Object.entries(PROTO)) {
+      const i = cas.lastIndexOf("-");
+      const coup = cas.slice(0, i), D = +cas.slice(i + 1);
+      const cible = { x: T.W / 2, y: utile - D * pm };
+      const c = corpsDonnee(T, coup, cible, {});
+      const b = [c];
+      let n = 0, vApres = 0, tChute = 0, posChute = { x: c.x, y: c.y };
+      while (n < 4000) {
+        const avant = c.pose || 0;
+        const bouge = stepPhysics(b, T);
+        n++;
+        // la vitesse juste après le DERNIER contact (une plombée rebondit)
+        // (une plombée rebondit : on garde le DERNIER contact, celui d'où
+        // elle roule vraiment — c'est ce que mesure le relevé du prototype)
+        if ((c.pose || 0) > avant) {
+          vApres = (Math.hypot(c.vx, c.vy) * 60) / pm; tChute = n;
+          posChute = { x: c.x, y: c.y };
+        }
+        if (!bouge) break;
+      }
+      const roule = Math.hypot(c.x - posChute.x, c.y - posChute.y) / pm;
+      const duree = (n - tChute) / 60;
+      const pc = (a, b2) => Math.abs(a - b2) / Math.abs(b2);
+      verif(pc(vApres, vp) <= 0.05, `${coup} à ${D} m : vitesse après la chute ${vApres.toFixed(3)} m/s contre ${vp} au prototype (${(pc(vApres, vp) * 100).toFixed(1)} %)`);
+      verif(pc(roule, rp) <= 0.05, `${coup} à ${D} m : roulé ${roule.toFixed(3)} m contre ${rp} au prototype (${(pc(roule, rp) * 100).toFixed(1)} %)`);
+      verif(pc(duree, tp) <= 0.06, `${coup} à ${D} m : roulé en ${duree.toFixed(3)} s contre ${tp} au prototype (${(pc(duree, tp) * 100).toFixed(1)} %)`);
+    }
   }
 
   // --- Déterminisme : deux simulations du même corps, au bit près -----

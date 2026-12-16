@@ -52,6 +52,7 @@ export const MESURE = (() => {
   const bilan = new Map();       // moment → { n, somme, pire, cout, coutPire }
   const parts = new Map();       // part du travail → { n, somme, pire }
   const cameras = [];            // les 900 dernières images de caméra
+  const corpss = [];             // le corps lancé, pas de physique par pas
   let tPrec = 0, t0 = 0, reprises = 0;
   const m = {
     get actif() { return actif; },
@@ -89,6 +90,17 @@ export const MESURE = (() => {
       parts.set(nom, p);
     },
     parts: () => Array.from(parts, ([nom, p]) => ({ nom, n: p.n, moyenne: p.somme / p.n, pire: p.pire, total: p.somme })),
+    // LE CORPS LANCÉ, pas par pas. Depuis le lot 6 ter, une preuve ne se
+    // contente plus de l'arrivée : on superpose les courbes du jeu et du
+    // prototype dans le temps. C'est ce relevé-là qu'on superpose.
+    corps(b, pas) {
+      if (!actif || !b) return;
+      corpss.push({ pas, t: performance.now(), x: +b.x.toFixed(4), y: +b.y.toFixed(4),
+                    vx: +b.vx.toFixed(6), vy: +b.vy.toFixed(6),
+                    air: b.air > 0, pose: b.pose || 0, dead: !!b.dead });
+      if (corpss.length > 4000) corpss.shift();
+    },
+    corpsReleve: () => corpss.slice(),
     camera(cam, moment) {
       if (!actif || !cam) return;
       cameras.push({ t: performance.now(), moment,
@@ -109,7 +121,7 @@ export const MESURE = (() => {
       moment, images: b.n, ips: b.somme > 0 ? (b.n * 1000) / b.somme : 0,
       pire: b.pire, pireA: b.pireA, cout: b.cout / b.n, coutPire: b.coutPire })),
     cameras: () => cameras.slice(),
-    remise() { recentes.length = 0; cameras.length = 0; bilan.clear(); parts.clear(); tPrec = 0; reprises = 0; },
+    remise() { recentes.length = 0; cameras.length = 0; corpss.length = 0; bilan.clear(); parts.clear(); tPrec = 0; reprises = 0; },
   };
   try { if (globalThis.window) globalThis.window.MESURE = m; } catch {}
   return m;
@@ -194,17 +206,15 @@ export const TERRAINS = {
     // Seize sous-pas : la boule la plus rapide (un cochonnet à pleine
     // force) avance alors de 11,7 px par sous-pas, sous le rayon d'une
     // boule — aucune ne traverse une autre.
-    subSteps: 16, stopSeuil: 0.34,
-    muRoll: 0.9582, angleMax: 10,
+    subSteps: 16, angleMax: 10,
     // LA FRONDE sur cette place : elle doit seulement couvrir le terrain,
     // de ~5,5 m à ~14,5 m de portée — jusqu'à la ligne de fond, pour qu'une
     // boule puisse encore se perdre au-delà. Pas de calibrage fin : elle
     // n'est plus là que pour comparer.
     vPoint: p => (12 + (p / 100) * 58) * 2.43,
-    vTir: 56, amorti: 0.215, airMin: 150, tirAjust: 0.985,
+    vTir: 56, airMin: 150,
     // Le cochonnet se lance entre 6 et 10 m du cercle.
     cochMin: 6 * PX_METRE, cochMax: 10 * PX_METRE,
-    skidSeuil: 30.6, skidMu: 0.78,
     volPoint: 0.5,
     volCoch: 0.4, cochVif: 1.1,
   },
@@ -216,18 +226,19 @@ export const TERRAIN_UNIQUE = "place";
 // enregistrée avant le lot 6.
 const ANCIENS_TERRAINS = { classique: { W: 340, L: 520 }, long: { W: 640, L: 2750 } };
 
+// LA FRONDE garde les portées qu'elle avait avant le lot 6 ter — c'est tout
+// ce qu'on lui demande encore. Elles venaient d'un frottement exponentiel
+// de coefficient 0,9582 par image ; ce frottement n'existe plus, on garde
+// le NOMBRE, qui ne décrit désormais qu'une longueur.
+const FRONDE_MU = 0.9582;
+const FRONDE_GLISSE = (0.215 * FRONDE_MU) / (1 - FRONDE_MU);   // × vTir : la glisse du tir
+const porteeFronde = (v0, vol) => (v0 * (vol + (1 - vol) * FRONDE_MU)) / (1 - FRONDE_MU);
+const volFronde = (v0, vol) => (v0 * vol) / (1 - FRONDE_MU);
+
 // Règle d'or du tir : à force égale, il porte à la même distance que le
-// pointé. La portée d'un pointé vaut v·(vol + (1−vol)·mu)/(1−mu) (vol en
-// l'air, puis roulé) ; le tir vole jusqu'à cette distance moins sa glisse
-// d'atterrissage vTir·muTir/(1−muTir). tirAjust corrige ce que le seuil
-// d'arrêt et la quantification du vol enlèvent (mesuré par tests/tir.js).
-// Même formule partout : déterministe.
+// pointé. Le tir vole donc jusqu'à cette portée moins sa glisse.
 for (const T of Object.values(TERRAINS)) {
-  const coef = (T.tirAjust * (T.volPoint + (1 - T.volPoint) * T.muRoll)) / (1 - T.muRoll);
-  // Glisse = ce que la boule parcourt après avoir mordu le sable, en roulé.
-  // airTir s'y ajuste pour que le tir porte toujours comme le pointé.
-  const glisse = (T.vTir * T.amorti * T.muRoll) / (1 - T.muRoll);
-  T.airTir = p => Math.max(T.airMin, coef * T.vPoint(p) - glisse);
+  T.airTir = p => Math.max(T.airMin, porteeFronde(T.vPoint(p), T.volPoint) - FRONDE_GLISSE * T.vTir);
 }
 // Identité d'un tour de jeu. Elle change quand — et seulement quand — le tour
 // change : nouvelle mène, joueur différent, cochonnet posé, boule jouée.
@@ -370,6 +381,13 @@ export function scoreMene(st) {
 // engagée et attend la mène suivante pour recevoir ses boules — sinon il
 // entrerait au milieu d'une mène avec un compte de boules bancal.
 // Renvoie null si toutes les équipes ouvertes sont au complet.
+// Un identifiant de joueur. Deux arrivées dans la même milliseconde
+// tiraient autrefois leur suffixe dans mille valeurs : à neuf joueurs,
+// une table sur trente voyait deux identités se confondre — même
+// identifiant, donc même numéro de maillot, et plus moyen de les
+// distinguer. Trente bits de hasard, et le cas n'existe plus.
+const idAleatoire = () => Math.random().toString(36).slice(2, 8);
+
 export function ajouterJoueur(st, nom) {
   const enCours = st.phase !== "lobby";
   const engagees = enCours && activeTeams(st).length ? activeTeams(st) : TEAMS;
@@ -380,7 +398,7 @@ export function ajouterJoueur(st, nom) {
   const pris = new Set(st.players.map(p => p.name.toLowerCase()));
   let name = nom;
   for (let i = 2; pris.has(name.toLowerCase()); i++) name = `${nom} ${i}`;
-  const p = { id: "p" + Date.now() + Math.floor(Math.random() * 1000), name, team };
+  const p = { id: "p" + Date.now().toString(36) + idAleatoire(), name, team };
   st.players.push(p);
   p.fig = figureParDefaut(st, p.id, team); // figure, chef et numéro libres
   if (st.mene) st.mene.left[p.id] = 0; // ses boules arrivent à la mène suivante
@@ -417,28 +435,41 @@ function newMene(st, firstTeam, num) {
 
 // Le corps qui part du rond, tel que le jeu ET le bot le construisent.
 // Pointé : la boule vole une part (volPoint) de sa portée puis retombe et
-// roule ; la portée totale reste celle du simple roulé de vPoint(p) qu'on
-// avait avant — vitesse de retombée (1 − volPoint)·v, portée en vol
-// volPoint·v/(1 − muRoll) — pour ne pas dérégler les terrains. En vol elle
-// ne touche rien : on peut passer par-dessus une boule. Tir : elle vole
-// jusqu'au point de chute et frappe sec. Cochonnet : même modèle, avec
-// sa propre part en vol et sa vivacité.
+// roule ; la portée totale reste celle d'avant le lot 6 ter, pour ne pas
+// dérégler la comparaison. En vol elle ne touche rien : on peut passer
+// par-dessus une boule. Tir : elle vole jusqu'au point de chute et frappe
+// sec. Cochonnet : même modèle, avec sa propre part en vol et sa vivacité.
 export function corpsLance(T, genre, puissance, rad, sup) {
   const DEP = departDe(T);
   const dx = Math.sin(rad), dy = -Math.cos(rad);
+  const L = loisDe(T);
   if (genre === "tir") {
-    // Pas de mu figé : le frottement de la boule tirée dépend de son régime
-    // (voir stepPhysics). b.mu n'est posé que par un choc — et il colle alors.
-    return { x: DEP.x, y: DEP.y, r: R_BOULE, mass: 1, kind: "boule", tir: true,
-             air: T.airTir(puissance), vx: dx * T.vTir, vy: dy * T.vTir, ...sup };
+    // La fronde garde la glisse qu'elle avait : c'est sa portée qu'on
+    // conserve, pas sa balistique. Le roulé, lui, est bien le nouveau —
+    // freinage constant — et on remonte la vitesse qu'il faut pour glisser
+    // d'autant.
+    const glisse = FRONDE_GLISSE * T.vTir;
+    return { x: DEP.x, y: DEP.y, r: R_BOULE, mass: MASSE_BOULE, kind: "boule", tir: true,
+             air: T.airTir(puissance),
+             chute: Math.min(1, Math.sqrt(2 * L.decBoule * glisse) / T.vTir),
+             vx: dx * T.vTir, vy: dy * T.vTir, ...sup };
   }
+  // LA FRONDE sous les lois du lot 6 ter. Sa portée reste celle d'avant —
+  // c'est tout ce qu'on lui demande —, et son vol aussi : on calcule
+  // seulement ce que la boule doit garder au sol pour rouler ce qui reste,
+  // à freinage constant.
   const coch = genre === "coch";
   const v0 = T.vPoint(puissance) * (coch ? T.cochVif : 1);
   const vol = coch ? T.volCoch : T.volPoint;
-  const portee = v0 / (1 - T.muRoll);
+  const air = volFronde(v0, vol);
   const v = (1 - vol) * v0;
-  return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE, mass: coch ? 0.35 : 1,
-           kind: coch ? "coch" : "boule", air: vol * portee, vx: dx * v, vy: dy * v, ...sup };
+  const roule = Math.max(0, porteeFronde(v0, vol) - air);
+  const dec = coch ? L.decCoch : L.decBoule;
+  return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE,
+           mass: coch ? MASSE_COCH : MASSE_BOULE,
+           kind: coch ? "coch" : "boule", air,
+           chute: Math.min(1, Math.sqrt(2 * dec * roule) / v),
+           vx: dx * v, vy: dy * v, ...sup };
 }
 
 // LE GESTE DE LA FRONDE, en fonction pure : du point de départ du glissé au
@@ -471,18 +502,66 @@ export function gesteFronde(T, x0, y0, x, y) {
 // soit le terrain.
 export const pxParMetre = T => T.L / T.metres;
 
-const G_PROTO = 9.81;          // pesanteur du prototype (m/s²)
-const R_PROTO = 0.045;         // rayon de la boule du prototype (m)
-const DEC_PROTO = 1.55;        // freinage au roulé du prototype (m/s²)
-const LAND_PROTO = 0.9;        // part de vitesse horizontale perdue à la chute
+// LES LOIS DU PROTOTYPE, reprises telles quelles (lot 6 ter). Jusqu'ici sa
+// physique servait de référence de calibrage ; depuis le lot 6 ter, c'est
+// elle qui tourne. Tout est en unités du prototype — mètres, secondes — et
+// se convertit en pixels par image au dernier moment (`loisDe`).
+const G_PROTO = 9.81;          // pesanteur (m/s²)
+const R_PROTO = 0.045;         // rayon de la boule (m)
+const DEC_PROTO = 1.55;        // freinage au roulé d'une boule (m/s²)
+const DEC_COCH = 2.4;          // freinage au roulé du cochonnet (m/s²)
+const LAND_PROTO = 0.9;        // part de vitesse horizontale perdue à la chute, × sin² de l'angle d'arrivée
+const LAND_COCH = 0.6;         //   idem pour le cochonnet
+const ARRET_PROTO = 0.03;      // sous cette vitesse, le corps s'arrête (m/s)
+const CHOC_PROTO = 0.5;        // chocs mats
+const REBOND_PROTO = 0.1;      // part de vitesse verticale rendue au rebond
+const REBOND_COCH = 0.3;
+const REBOND_MIN = 0.6;        // sous cette vitesse verticale, plus de rebond (m/s)
+const MASSE_BOULE = 1, MASSE_COCH = 0.04;
+const PAS_PHYS = 1 / 60;       // le pas de physique, fixe
+export const PAS_MAX = 4;      // au plus quatre pas rattrapés par image
+// Les mêmes lois, dans les unités du moteur : pixels, et par image de
+// 1/60 s. `dec` est un freinage par image² ; `arret`, une vitesse par image.
+export function loisDe(T) {
+  const pm = T.L / T.metres;
+  return {
+    pm,
+    decBoule: (DEC_PROTO * pm) / 3600,
+    decCoch: (DEC_COCH * pm) / 3600,
+    arret: (ARRET_PROTO * pm) / 60,
+    g: (G_PROTO * pm) / 3600,
+    rebondMin: (REBOND_MIN * pm) / 60,
+  };
+}
 const DEG = Math.PI / 180;
 
 // Les deux postures du prototype : hauteur d'épaule, avancée de l'épaule,
 // longueur de bras. La main se place à partir de l'angle de départ.
+// `cote` : l'écart latéral de l'épaule droite. La boule ne part pas du
+// centre du cercle mais de la MAIN — un peu en avant, un peu sur le côté,
+// comme dans le prototype. C'est ce décalage qui fait qu'une boule lancée
+// droit devant dérive un peu en roulant : elle arrive de biais.
 const POSES_DONNEE = {
-  accroupi: { epaule: 0.98, avance: 0.13, bras: 0.60 },
-  debout:   { epaule: 1.40, avance: 0.08, bras: 0.68 },
+  accroupi: { epaule: 0.98, avance: 0.13, bras: 0.60, cote: 0.20 },
+  debout:   { epaule: 1.40, avance: 0.08, bras: 0.68, cote: 0.21 },
 };
+// OÙ SE TROUVE LA MAIN AU LÂCHER, dans le repère du prototype : x à
+// droite, z vers le fond, origine au centre du cercle. Le lanceur pivote
+// pour que sa main pointe la cible — et comme la main n'est pas au centre,
+// l'orientation dépend d'elle : le prototype résout ce petit point fixe en
+// trois tours, on fait pareil, au même nombre de tours.
+export function mainDe(coup, Lx, Lz) {
+  const c = COUPS_DONNEE[coup], P = POSES_DONNEE[c.pose];
+  const avance = P.avance + P.bras * Math.sin(c.theta), cote = P.cote;
+  let psi = Math.atan2(Lx, Lz), x = cote, z = avance;
+  for (let i = 0; i < 3; i++) {
+    const co = Math.cos(psi), si = Math.sin(psi);
+    x = cote * co + avance * si;
+    z = -cote * si + avance * co;
+    psi = Math.atan2(Lx - x, Lz - z);
+  }
+  return { x, z, psi, Dh: Math.hypot(Lx - x, Lz - z) };
+}
 // Les quatre coups, plus le cochonnet, qui a sa propre cloche (voir
 // `volCochonnet`). `disp` est le facteur de dispersion en profondeur.
 // `court` : le libellé du bouton. « Demi-portée » ne tient pas en 14 px sur
@@ -501,15 +580,21 @@ export const COUPS_DONNEE = {
 // distance (60 cm pour une cible à 6 m, 1 m à 10 m), jamais plus de 1,20 m.
 const COCH_ROULE = 0.10;        // part de la distance
 const COCH_ROULE_MAX = 1.2;     // mètres, quoi qu'il arrive
-const COCH_MAIN = 0.80;         // hauteur de la main qui le lâche (m)
-const COCH_AVANCE = 0.30;       // avancée de cette main (m)
 const R_COCH_M = 0.02;          // rayon du cochonnet (m)
-export function volCochonnet(D) {
-  const th = COUPS_DONNEE.coch.theta, co = Math.cos(th), si = Math.sin(th);
-  const Dh = Math.max(0.2, D - COCH_AVANCE), chute = COCH_MAIN - R_COCH_M;
+function volCochonnetDh(Dh0) {
+  const c = COUPS_DONNEE.coch, P = POSES_DONNEE[c.pose], th = c.theta;
+  const co = Math.cos(th), si = Math.sin(th);
+  const haut = P.epaule - P.bras * co;
+  const Dh = Math.max(0.2, Dh0), chute = haut - R_COCH_M;
   const v = Math.sqrt(G_PROTO * Dh * Dh / Math.max(0.05, 2 * co * co * (Dh * Math.tan(th) + chute)));
-  return { duree: Dh / (v * co), roule: Math.min(COCH_ROULE_MAX, COCH_ROULE * D) };
+  // Le roulé du cochonnet est VOULU (lot 6 bis), pas déduit de sa chute :
+  // `corpsDonnee` remonte la vitesse qu'il doit garder au sol pour
+  // s'arrêter là après un freinage constant — v = √(2·a·d). On le compte
+  // sur la distance au cercle, comme l'annonce le lot 6 bis.
+  const D = Dh + P.avance + P.bras * si;
+  return { duree: Dh / (v * co), roule: Math.min(COCH_ROULE_MAX, COCH_ROULE * D), chute: null, vz: 0 };
 }
+export const volCochonnet = D => volDonnee("coch", D);
 export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
 
 // Le vol du prototype, en forme close : pour une distance de chute D en
@@ -517,20 +602,35 @@ export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
 // est directe, donc identique au bit près sur tous les appareils, sans
 // l'erreur d'une interpolation. Elle reproduit la table de calibrage de
 // l'ordre de mission au chiffre près.
-export function volDonnee(coup, D) {
-  if (coup === "coch") return volCochonnet(D);
+// Le vol d'un coup pour une distance HORIZONTALE main → point de chute.
+// C'est la grandeur du prototype (`vitesseVers` prend la distance de la
+// main au point visé, décalage latéral de l'épaule compris) : s'en tenir à
+// la distance au cercle fait voler la boule 0,6 % trop vite, et le roulé
+// qui suit se trompe alors de vingt centimètres.
+export function volDeLaMain(coup, Dh) {
+  if (coup === "coch") return volCochonnetDh(Dh);
   const c = COUPS_DONNEE[coup], P = POSES_DONNEE[c.pose], th = c.theta;
   const co = Math.cos(th), si = Math.sin(th);
-  // la main : hauteur = épaule − bras·cos θ, avancée = avancée + bras·sin θ
-  const hauteur = P.epaule - P.bras * co, avance = P.avance + P.bras * si;
-  const Dh = D - avance, chute = hauteur - R_PROTO;
+  const hauteur = P.epaule - P.bras * co;
+  const chute = hauteur - R_PROTO;
   const v = Math.sqrt(G_PROTO * Dh * Dh / Math.max(0.05, 2 * co * co * (Dh * Math.tan(th) + chute)));
   const duree = Dh / (v * co);
   // angle d'arrivée : la chute mange une part de la vitesse horizontale
   const vy = Math.abs(v * si - G_PROTO * duree), vh = v * co;
   const beta = Math.atan2(vy, vh);
-  const apres = vh * (1 - LAND_PROTO * Math.sin(beta) ** 2);
-  return { duree, roule: (apres * apres) / (2 * DEC_PROTO) };
+  // Ce que la chute laisse de la vitesse horizontale, puis le roulé qui
+  // suit sous un freinage constant : les deux lois du prototype.
+  const garde = 1 - LAND_PROTO * Math.sin(beta) ** 2;
+  const apres = vh * garde;
+  // `vz` : la vitesse verticale au contact, en m/s. C'est elle que le corps
+  // emporte ; le moteur en tire l'angle d'arrivée, la perte et le rebond.
+  return { duree, roule: (apres * apres) / (2 * DEC_PROTO), chute: garde, beta, vz: vy };
+}
+// La même, pour une distance mesurée depuis le CERCLE : c'est la forme
+// qu'attendent le bot (`chutePour`) et les bancs.
+export function volDonnee(coup, D) {
+  const c = COUPS_DONNEE[coup], P = POSES_DONNEE[c.pose];
+  return volDeLaMain(coup, D - (P.avance + P.bras * Math.sin(c.theta)));
 }
 
 // LA CONCENTRATION. Elle dépend du seul temps d'immobilité t : la main se
@@ -600,43 +700,54 @@ export function lancerDuChrono(lancer, V, coup) {
 export function corpsDonnee(T, coup, point, sup) {
   const DEP = departDe(T), pm = pxParMetre(T);
   const dx = point.x - DEP.x, dy = point.y - DEP.y;
-  const air = Math.max(1, Math.hypot(dx, dy));
-  const ux = dx / air, uy = dy / air;
-  if (coup === "tir") {
-    // Comme le tir d'aujourd'hui : morsure du sable et dérapage inchangés
-    // (T.amorti, skidMu) — d'où l'absence d'`atterrit`. Le nombre d'images
-    // est arrondi AU-DESSUS, pour que la vitesse ne dépasse jamais vTir :
-    // un sous-pas plus long que le rayon passerait au travers d'une boule.
-    const imgT = Math.max(1, Math.ceil(air / T.vTir)), vT = air / imgT;
-    // LE TIR AU FER mord le sable un sous-pas AVANT le point posé. Sans ce
-    // recul, une donnée posée sur une boule fait atterrir la boule tirée
-    // pile sur le centre de la cible : le vecteur de séparation est alors
-    // nul, le moteur ne voit plus personne s'approcher et ne pousse que par
-    // décollement — la frappée bouge de 10 px au lieu de partir. Avec le
-    // recul, la frappe est plein fer (la normale est l'inverse exact de la
-    // vitesse) et la frappée part d'au moins 48 px. C'est aussi plus juste :
-    // la boule touche la FACE de la cible, pas son centre.
-    const pas = vT / T.subSteps;
-    return { x: DEP.x, y: DEP.y, r: R_BOULE, mass: 1, kind: "boule", tir: true,
-             air: pas * (imgT * T.subSteps - 1) * (1 - 1e-9), vx: ux * vT, vy: uy * vT, ...sup };
-  }
+  // D : la distance VISÉE, depuis le cercle — c'est elle que la balistique
+  // du coup demande. Le vol, lui, part de la main.
+  const D = Math.max(1, Math.hypot(dx, dy));
+  const ux0 = dx / D, uy0 = dy / D;
   const coch = coup === "coch";
-  const { duree, roule } = volDonnee(coup, air / pm);
-  // En vol : la distance divisée par le nombre d'images du vol. Le compteur
-  // `air` s'épuise donc pile à la dernière image, à l'endroit visé.
-  const images = Math.max(1, Math.round(duree * 60));
-  const v = air / images;
-  // À l'atterrissage : la morsure qui donne exactement le roulé du
-  // prototype, converti à l'échelle du terrain. Le roulé d'un corps lâché à
-  // la vitesse w vaut w·muRoll/(1 − muRoll) — on inverse.
-  const roulePx = roule * pm;
-  const vRoule = (roulePx * (1 - T.muRoll)) / T.muRoll;
-  return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE, mass: coch ? 0.35 : 1,
-           kind: coch ? "coch" : "boule",
-           // un cheveu de moins que la distance : le compteur ne doit pas
-           // survivre d'un résidu de virgule flottante à la dernière image
-           air: air - air * 1e-9,
-           atterrit: vRoule / v, vx: ux * v, vy: uy * v, ...sup };
+  const tir = coup === "tir";
+  const L = loisDe(T);
+  // LA MAIN, dans le repère du prototype, puis ramenée en pixels. Le vol
+  // va de là jusqu'au point posé — d'où une arrivée légèrement de biais,
+  // et un roulé qui dérive un peu, comme dans le prototype.
+  const m = mainDe(coup, (point.x - DEP.x) / pm, (DEP.y - point.y) / pm);
+  const mx = DEP.x + m.x * pm, my = DEP.y - m.z * pm;
+  const air = Math.max(1, Math.hypot(point.x - mx, point.y - my));
+  const ux = (point.x - mx) / air, uy = (point.y - my) / air;
+  // la balistique se calcule sur la distance RÉELLEMENT volée, de la main
+  // au point posé — décalage latéral compris, comme dans le prototype
+  const { duree, chute, vz, roule } = volDeLaMain(coup, m.Dh);
+  // En vol : la vitesse horizontale du prototype, sans arrondi — la
+  // distance à parcourir divisée par la durée exacte du vol, en pixels par
+  // image. Le compteur `air` s'épuise donc à l'endroit visé, à un
+  // seizième d'image près (un demi-pixel). Arrondir la durée à l'image
+  // entière coûtait huit millisecondes, soit dix centimètres d'écart avec
+  // le prototype au milieu d'un tir. Le tir, lui, vole comme les autres
+  // coups depuis le lot 6 ter — balistique à 26°, et non plus en ligne
+  // droite à vitesse fixe.
+  const v = air / Math.max(1 / 60, duree * 60);
+  // LE TIR AU FER mord le sable un sous-pas AVANT le point posé. Sans ce
+  // recul, une donnée posée sur une boule fait atterrir la boule tirée
+  // pile sur le centre de la cible : le vecteur de séparation est alors
+  // nul, le moteur ne voit plus personne s'approcher et ne pousse que par
+  // décollement — la frappée bouge de 10 px au lieu de partir. Avec le
+  // recul, la frappe est plein fer (la normale est l'inverse exact de la
+  // vitesse) et la frappée part d'au moins 48 px. C'est aussi plus juste :
+  // la boule touche la FACE de la cible, pas son centre.
+  const vol = tir ? (air - v / T.subSteps) * (1 - 1e-9) : air - air * 1e-9;
+  const corps = { x: mx, y: my, r: coch ? R_COCH : R_BOULE,
+                  mass: coch ? MASSE_COCH : MASSE_BOULE,
+                  kind: coch ? "coch" : "boule", air: vol,
+                  vx: ux * v, vy: uy * v };
+  if (tir) corps.tir = true;
+  // Le cochonnet porte un facteur de chute tout fait (son roulé est voulu,
+  // lot 6 bis) ; les boules portent leur vitesse verticale d'arrivée, et
+  // c'est le moteur qui applique la loi — rebond compris.
+  // Le cochonnet s'arrête où on le veut : on calcule au pixel près ce
+  // qu'il doit garder de sa vitesse pour rouler juste ce qu'il faut.
+  if (coch) corps.chute = Math.min(1, Math.sqrt(2 * L.decCoch * roule * pm) / v);
+  else corps.vz = (vz * pm) / 60;
+  return { ...corps, ...sup };
 }
 
 // LE LANCER À LA DONNÉE, de bout en bout : le point de chute est tiré ICI,
@@ -650,30 +761,90 @@ export function lancerDonnee(T, genre, cible, s, sup, rnd) {
 function makeBodies(st) {
   const m = st.mene;
   const bodies = m.boules.map(b => ({ ...b, r: R_BOULE, mass: 1, vx: 0, vy: 0, kind: "boule" }));
-  if (m.cochonnet) bodies.push({ ...m.cochonnet, r: R_COCH, mass: 0.35, vx: 0, vy: 0, kind: "coch" });
+  if (m.cochonnet) bodies.push({ ...m.cochonnet, r: R_COCH, mass: MASSE_COCH, vx: 0, vy: 0, kind: "coch" });
   return bodies;
+}
+
+// LE PAS DE PHYSIQUE — un soixantième de seconde, toujours. Ce n'est plus
+// « une image » : depuis le lot 6 ter, la boucle du lancer en exécute
+// autant que le temps écoulé en contient. La suite des pas est donc la
+// même sur tous les appareils, qu'ils affichent 60 images par seconde ou
+// 30 ; seul le nombre d'états dessinés change.
+//
+// Les lois sont celles du prototype : en vol rien ne freine ; à la chute
+// la vitesse horizontale perd sa part (`chute`, calculée du vrai angle
+// d'arrivée) ; au sol le freinage est CONSTANT — 1,55 m/s² pour une boule,
+// 2,4 pour le cochonnet — et tout s'arrête sous 3 cm/s. Les chocs sont
+// mats (0,5), aux masses du prototype.
+// LA CHUTE, comme dans `integrate`. La boule arrive sous un angle β : sa
+// vitesse horizontale perd 0,9 sin²β (0,6 pour le cochonnet). Si ce qui
+// reste de vitesse verticale dépasse 0,6 m/s après l'amorti du sable, elle
+// REBONDIT — un second vol, plus court, qui se chute à son tour. C'est ce
+// rebond qui fait qu'une plombée du prototype s'arrête seize centimètres
+// au-delà du point posé, et qu'elle roule deux fois moins qu'on ne le
+// croirait de sa seule chute.
+//
+// Le moteur ne connaît que le plan du terrain : la vitesse verticale au
+// contact (`vz`, en pixels par image) voyage avec le corps, calculée au
+// départ là où la balistique du coup est connue. Un corps qui porte un
+// `chute` tout fait (le cochonnet, dont le roulé est voulu) suit ce
+// facteur-là, une fois, sans rebondir.
+function toucheLeSable(b, T, L) {
+  const premier = !b.pose;
+  b.pose = (b.pose || 0) + 1;      // le nombre de fois qu'elle a touché le sable
+  if (b.chute !== undefined) {
+    if (premier) { b.vx *= b.chute; b.vy *= b.chute; }
+    return;
+  }
+  if (!(b.vz > 0)) return;
+  const coch = b.kind === "coch";
+  const vh = Math.hypot(b.vx, b.vy);
+  const beta = Math.atan2(b.vz, vh);
+  const garde = 1 - (coch ? LAND_COCH : LAND_PROTO) * Math.sin(beta) ** 2;
+  b.vx *= garde; b.vy *= garde;
+  const nb = b.vz * (coch ? REBOND_COCH : REBOND_PROTO);
+  if (nb > L.rebondMin) {
+    // UN REBOND : la boule repart pour 2·vz/g images de vol. Il est
+    // toujours RASANT — son sommet vaut vz²/2g, soit trois centimètres au
+    // plus, moins que le rayon d'une boule. Elle n'est donc pas « en
+    // l'air » pour autant : elle peut encore en toucher une autre, comme
+    // dans le prototype, où les chocs se jouent en trois dimensions.
+    b.vz = nb;
+    b.air = Math.hypot(b.vx, b.vy) * ((2 * nb) / L.g);
+    b.rase = 1;
+  } else { b.vz = 0; b.rase = 0; }
 }
 
 export function stepPhysics(bodies, T) {
   let moving = false;
-  const n = T.subSteps; // sous-pas : pas de tunnel à haute vitesse sur le grand terrain
+  const n = T.subSteps; // sous-pas : pas de tunnel à haute vitesse
+  const L = loisDe(T);
   for (let s = 0; s < n; s++) {
     for (const b of bodies) {
-      b.x += b.vx / n; b.y += b.vy / n;
       if (b.air > 0) {
-        b.air -= Math.hypot(b.vx, b.vy) / n; // en vol : pas de frottement
-        if (b.air <= 0) {
+        // EN VOL : rien ne freine. Le dernier sous-pas s'arrête PILE au
+        // point de chute — la boule tombe là où on l'a posée, au pixel
+        // près, quelle que soit la vitesse.
+        const pas = Math.hypot(b.vx, b.vy) / n;
+        if (pas >= b.air) {
+          const k = pas > 0 ? b.air / pas : 0;
+          b.x += (b.vx / n) * k; b.y += (b.vy / n) * k;
           b.air = 0;
-          // LE FROTTEMENT D'ATTERRISSAGE : la boule tirée mord le sable une
-          // seule fois, en touchant terre, et perd là l'essentiel de son
-          // élan. Ensuite elle ROULE (muRoll), comme un pointé. Rien à voir
-          // avec le dérapage post-impact (skidMu), qui lui colle jusqu'à
-          // l'arrêt et garde le carreau sec.
-          // Un corps peut porter son propre multiplicateur (`atterrit`) :
-          // le lancer à la donnée s'en sert pour caler son roulé. Absent,
-          // rien ne change — T.amorti pour le tir, rien pour le reste.
-          const mord = b.atterrit !== undefined ? b.atterrit : (b.tir ? T.amorti : 0);
-          if (mord && !b.pose) { b.pose = 1; b.vx *= mord; b.vy *= mord; }
+          toucheLeSable(b, T, L);
+        } else {
+          b.x += b.vx / n; b.y += b.vy / n;
+          b.air -= pas;
+        }
+      } else {
+        // AU SOL : freinage constant, puis on avance. L'ordre est celui du
+        // prototype (`integrate`), sans quoi le dernier pas serait trop long.
+        const v = Math.hypot(b.vx, b.vy);
+        if (v < L.arret) { b.vx = 0; b.vy = 0; }
+        else {
+          const dec = (b.kind === "coch" ? L.decCoch : L.decBoule) / n;
+          const f = Math.max(0, v - dec) / v;
+          b.vx *= f; b.vy *= f;
+          b.x += b.vx / n; b.y += b.vy / n;
         }
       }
       if (b.kind === "coch") { // le cochonnet rebondit sur les bords
@@ -697,27 +868,22 @@ export function stepPhysics(bodies, T) {
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i], c = bodies[j];
-        if (a.dead || c.dead || a.air > 0 || c.air > 0) continue;
+        if (a.dead || c.dead) continue;
+        if ((a.air > 0 && !a.rase) || (c.air > 0 && !c.rase)) continue;
         const dx = c.x - a.x, dy = c.y - a.y;
         const d = Math.hypot(dx, dy), min = a.r + c.r;
         if (d > 0 && d < min) {
+          // LE CHOC DU PROTOTYPE (`collide`) : on sépare au prorata des
+          // masses inverses, puis on échange l'impulsion d'un choc mat.
           const nx = dx / d, ny = dy / d;
-          const overlap = (min - d) / 2;
-          a.x -= nx * overlap; a.y -= ny * overlap;
-          c.x += nx * overlap; c.y += ny * overlap;
+          const ia = 1 / a.mass, ic = 1 / c.mass, pen = min - d;
+          a.x -= (nx * pen * ia) / (ia + ic); a.y -= (ny * pen * ia) / (ia + ic);
+          c.x += (nx * pen * ic) / (ia + ic); c.y += (ny * pen * ic) / (ia + ic);
           const rel = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
           if (rel < 0) {
-            // Sur le sable le choc est mat : plein fer, la frappante garde
-            // ~20 % de sa vitesse (carreau), la frappée part avec ~80 % —
-            // et le dérapage tue tout ça très vite. Le pointé pousse mollement.
-            const rest = (a.tir || c.tir) ? 0.6 : 0.3;
-            const imp = (-(1 + rest) * rel) / (1 / a.mass + 1 / c.mass);
-            a.vx -= (imp / a.mass) * nx; a.vy -= (imp / a.mass) * ny;
-            c.vx += (imp / c.mass) * nx; c.vy += (imp / c.mass) * ny;
-            // une boule frappée fort dérape et s'arrête vite
-            // Le dérapage post-impact est agressif : pour tout corps frappé
-            // fort, et toujours pour la boule tirée (le carreau reste sec)
-            for (const b of [a, c]) if (b.tir || Math.hypot(b.vx, b.vy) > T.skidSeuil) b.mu = T.skidMu;
+            const imp = (-(1 + CHOC_PROTO) * rel) / (ia + ic);
+            a.vx -= imp * ia * nx; a.vy -= imp * ia * ny;
+            c.vx += imp * ic * nx; c.vy += imp * ic * ny;
             moving = true;
           }
         }
@@ -725,15 +891,7 @@ export function stepPhysics(bodies, T) {
     }
   }
   for (const b of bodies) {
-    if (b.air <= 0 || b.air === undefined) {
-      // b.mu posé par un choc = dérapage, il colle jusqu'à l'arrêt (carreau sec).
-      // Sinon la boule tirée mord à l'atterrissage puis passe au roulé.
-      // b.mu posé par un choc = dérapage, il colle jusqu'à l'arrêt (carreau
-      // sec). Sinon tout ce qui est au sol roule, tiré comme pointé.
-      const mu = b.mu || T.muRoll;
-      b.vx *= mu; b.vy *= mu;
-    }
-    if (Math.hypot(b.vx, b.vy) < T.stopSeuil) { b.vx = 0; b.vy = 0; } else moving = true;
+    if (b.air > 0 || Math.hypot(b.vx, b.vy) >= L.arret) moving = true;
   }
   return moving;
 }
@@ -2538,7 +2696,7 @@ export default function Petanque() {
   // décor, reconstruit sur chaque appareil à partir des corps qu'il rejoue.
   // Appelé à chaque image, AVANT puis APRÈS stepPhysics.
   const avantPasRef = useRef(null);
-  const avantPas = bodies => { avantPasRef.current = bodies.map(b => b.air || 0); };
+  const avantPas = bodies => { avantPasRef.current = bodies.map(b => (b.pose || 0)); };
   const apresPas = (bodies, T) => {
     const av = avantPasRef.current;
     const pm = T.L / T.metres, DEP = departDe(T);
@@ -2546,14 +2704,19 @@ export default function Petanque() {
     bodies.forEach((b, i) => {
       const enMetres = p => [(p.x - DEP.x) / pm, (DEP.y - p.y) / pm];
       // la chute : un trou dans le sable, de la poussière, et pour une
-      // plombée (qui tombe droit, donc ne roule pas) une secousse
-      if (av && av[i] > 0 && !(b.air > 0)) {
+      // plombée (qui tombe droit, donc ne roule pas) une secousse. Une
+      // plombée touche DEUX fois : elle rebondit (lot 6 ter), et chaque
+      // contact creuse son trou.
+      if (av && (b.pose || 0) > av[i]) {
         const [X, Z] = enMetres(b);
         tr.push({ k: "trou", x: X, z: Z, r: (b.r / pm) * 1.4 });
         const v = Math.hypot(b.vx || 0, b.vy || 0);
         semerPoussiere(effetsRef.current, { pm, x0: DEP.x, y0: DEP.y }, T, b, Math.min(1.6, v / 14));
         // une plombée fait trembler l'image ; le cochonnet, lui, ne pèse rien
-        if (b.kind !== "coch" && b.atterrit !== undefined && b.atterrit < 0.6) {
+        // Une plombée tombe droit : elle ne garde presque rien de sa
+        // vitesse horizontale (`chute`), et c'est elle qui fait trembler
+        // l'image. Le cochonnet, lui, ne pèse rien.
+        if (b.kind !== "coch" && b.chute !== undefined && b.chute < 0.25) {
           camRef.current = camRef.current || cameraRepos();
           camRef.current.secousse = 0.05;
         }
@@ -2572,10 +2735,13 @@ export default function Petanque() {
     if (tr.length > 60) tr.splice(0, tr.length - 60);
   };
 
-  // Le temps écoulé depuis la dernière image, pour le lissage du prototype.
+  // LE TEMPS ÉCOULÉ depuis la dernière image. Un seul relevé par image, et
+  // tout le monde s'en sert : la physique (qui en tire son nombre de pas),
+  // la caméra, la poussière. Plafonné à quatre pas : un téléphone qui
+  // revient de l'arrière-plan ne doit pas faire bondir la partie.
   const dtCamera = () => {
     const t = performance.now();
-    const dt = lastRef.current ? Math.min(0.05, (t - lastRef.current) / 1000) : 1 / 60;
+    const dt = lastRef.current ? Math.min(PAS_PHYS * PAS_MAX, (t - lastRef.current) / 1000) : PAS_PHYS;
     lastRef.current = t;
     return dt;
   };
@@ -3008,7 +3174,7 @@ export default function Petanque() {
     const Tg = terrainDe(g);
     const bodies = g.replay.before.boules.map(b => ({ ...b, r: R_BOULE, mass: 1, vx: 0, vy: 0, kind: "boule" }));
     if (g.replay.before.cochonnet) {
-      bodies.push({ ...g.replay.before.cochonnet, r: R_COCH, mass: 0.35, vx: 0, vy: 0, kind: "coch" });
+      bodies.push({ ...g.replay.before.cochonnet, r: R_COCH, mass: MASSE_COCH, vx: 0, vy: 0, kind: "coch" });
     }
     bodies.push({ ...g.replay.thrown });
     const moi = g.players.find(p => p.id === meIdRef.current);
@@ -3018,7 +3184,7 @@ export default function Petanque() {
     gesteRenduRef.current = { debut: 0, mode: g.replay.thrown?.tir ? "tir" : "point" };
     const ctx = cv.getContext("2d");
     const marquer = !revoir; // un « Revoir » ne recreuse pas le terrain
-    let frames = 0, rendu = false, retourImages = 0;
+    let pas = 0, temps = 0, accu = 0, rendu = false, retourImages = 0;
     const finir = () => {
       if (marquer) fusionnerTraces();
       poserAnimating(false); setNotice("");
@@ -3042,20 +3208,30 @@ export default function Petanque() {
     const loop = () => {
       try {
         MESURE.debut();
-        avantPas(bodies);
-        const moving = stepPhysics(bodies, Tg);
-        apresPas(bodies, Tg);
+        // Même horloge que le lancer : autant de pas de 1/60 s que le
+        // temps écoulé en contient, quatre au plus.
+        const dtR = dtCamera();
+        temps += dtR;
+        accu = Math.min(accu + dtR, PAS_PHYS * PAS_MAX);
+        let moving = true;
+        while (accu >= PAS_PHYS) {
+          avantPas(bodies);
+          moving = stepPhysics(bodies, Tg);
+          apresPas(bodies, Tg);
+          accu -= PAS_PHYS;
+          pas++;
+          if (!moving) { accu = 0; break; }
+        }
         marquerTraces(bodies, Tg, marquer);
         if (vueRef.current === "joueur") {
           const lanceurId = g.replay?.thrown?.pid;
           const lui = g.players.find(p => p.id === lanceurId) || g.players.find(p => p.id === nextToPlay(g));
-          const dtR = dtCamera();
           majEffets(effetsRef.current, dtR);
           avancerCamera(Tg, bodies, null, dtR);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
-          // le geste dure une douzaine d'images, au départ du lancer
+          // le geste dure deux dixièmes de seconde, au départ du lancer
           const gr = gesteRenduRef.current;
-          const av = Math.max(0, Math.min(1, (frames - gr.debut) / 12));
+          const av = Math.max(0, Math.min(1, temps / 0.2));
           dessinerVueJoueur(ctx, g, bodies, null, Tg, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
@@ -3066,9 +3242,8 @@ export default function Petanque() {
         } else {
           drawField(ctx, g, bodies, null, ivresse, Tg);
         }
-        frames++;
         MESURE.image(retourRef.current ? "retour" : "vol");
-        if (moving && frames < 1200) { requestAnimationFrame(loop); return; }
+        if (moving && pas < 1200) { requestAnimationFrame(loop); return; }
         if (!rendu) {
           rendu = true; retourImages = 0;
           if (!retourRef.current && !cameraPosee()) lancerRetourCamera();
@@ -3392,7 +3567,7 @@ export default function Petanque() {
     // Les bots piochent dans les mêmes figures et reçoivent un numéro par la
     // même règle : rien ne doit trahir un bot.
     const b = {
-      id: "b" + Date.now() + Math.floor(Math.random() * 1000),
+      id: "b" + Date.now().toString(36) + idAleatoire(),
       name: prenom, team: t, bot: true, niveau: niveauBot,
     };
     g.players.push(b);
@@ -3492,7 +3667,7 @@ export default function Petanque() {
         const vide = TEAMS.find(t => !g.players.some(p => p.team === t));
         const pris = new Set(g.players.map(p => p.name));
         const prenom = PRENOMS_BOT.find(n => !pris.has(n)) || "Marius";
-        g.players.push({ id: "b" + Date.now() + Math.floor(Math.random() * 1000), name: prenom, team: vide, bot: true, niveau: "pointeur" });
+        g.players.push({ id: "b" + Date.now().toString(36) + idAleatoire(), name: prenom, team: vide, bot: true, niveau: "pointeur" });
         setNotice(`${prenom} complète ${TEAM_NAMES[vide]}`);
         setTimeout(() => setNotice(""), 5000);
       }
@@ -3587,7 +3762,7 @@ export default function Petanque() {
     // Le canvas peut manquer (écran d'accueil, partie terminée) : le lancer
     // doit aboutir quand même, sinon la partie reste figée sur ce coup.
     const ctx = canvasRef.current ? canvasRef.current.getContext("2d") : null;
-    let frames = 0;
+    let pas = 0;
     // Le lanceur voit EXACTEMENT la même séquence que les autres : même
     // caméra, même geste. Seule la source des corps diffère — ici on simule,
     // là-bas on rejoue l'annonce — et la physique étant déterministe, le
@@ -3595,25 +3770,40 @@ export default function Petanque() {
     gesteRenduRef.current = { debut: 0, mode: genre === "tir" ? "tir" : "point" };
     // la cible a fait son office : on l'efface, le joueur en posera une neuve
     viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
-    let rendu = false, retourImages = 0;
+    let rendu = false, retourImages = 0, accu = 0, temps = 0;
     const loop = () => {
       try {
         MESURE.debut();
+        // LE TEMPS RÉEL. La physique n'avance plus d'un pas par image mais
+        // d'autant de pas de 1/60 s que le temps écoulé en contient ; le
+        // reste attend l'image suivante. Un écran à 30 images par seconde
+        // joue donc le même lancer, à la même vitesse, en le dessinant une
+        // fois sur deux. La SUITE des pas, elle, ne change pas : la
+        // simulation reste identique sur tous les appareils.
+        const dtL = dtCamera();
+        temps += dtL;
+        accu = Math.min(accu + dtL, PAS_PHYS * PAS_MAX);
         let tp = MESURE.debutPart();
-        avantPas(bodies);
-        const moving = stepPhysics(bodies, Ts);
-        apresPas(bodies, Ts);
+        let moving = true;
+        while (accu >= PAS_PHYS) {
+          avantPas(bodies);
+          moving = stepPhysics(bodies, Ts);
+          apresPas(bodies, Ts);
+          accu -= PAS_PHYS;
+          pas++;
+          MESURE.corps(bodies[bodies.length - 1], pas);
+          if (!moving) { accu = 0; break; }
+        }
         MESURE.part("physique", tp);
         tp = MESURE.debutPart();
         marquerTraces(bodies, Ts);
         MESURE.part("traces", tp);
         tp = MESURE.debutPart();
         if (ctx && vueRef.current === "joueur") {
-          const dtL = dtCamera();
           majEffets(effetsRef.current, dtL);
           avancerCamera(Ts, bodies, null, dtL);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
-          const av = Math.max(0, Math.min(1, frames / 12));
+          const av = Math.max(0, Math.min(1, temps / 0.2));
           dessinerVueJoueur(ctx, st, bodies, null, Ts, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
@@ -3624,10 +3814,9 @@ export default function Petanque() {
         } else if (ctx) {
           drawField(ctx, st, bodies, null, ivresse, Ts);
         }
-        frames++;
         MESURE.part("dessin", tp);
         MESURE.image(retourRef.current ? "retour" : "vol");
-        if (moving && frames < 1200) { requestAnimationFrame(loop); return; }
+        if (moving && pas < 1200) { requestAnimationFrame(loop); return; }
         // La boule est arrivée. La boucle ne s'arrête pas là : elle tient
         // l'image pendant que la caméra rentre, sinon le retour n'aurait
         // personne pour le dessiner — c'était le saut. Le résultat, lui,

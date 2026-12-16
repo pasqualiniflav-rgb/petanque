@@ -2,98 +2,98 @@
  "place": {
   "point": {
    "25": {
-    "portee": 1502.83,
-    "frames": 129,
+    "portee": 1508.32,
+    "frames": 134,
     "dead": false
    },
    "40": {
-    "portee": 1998.95,
-    "frames": 136,
+    "portee": 2003.6,
+    "frames": 151,
     "dead": false
    },
    "55": {
-    "portee": 2494.9,
-    "frames": 141,
+    "portee": 2498.89,
+    "frames": 166,
     "dead": false
    },
    "70": {
-    "portee": 2990.82,
-    "frames": 145,
+    "portee": 2994.18,
+    "frames": 180,
     "dead": false
    },
    "85": {
-    "portee": 3486.97,
-    "frames": 149,
+    "portee": 3489.48,
+    "frames": 192,
     "dead": false
    },
    "100": {
     "portee": 3810.63,
-    "frames": 79,
-    "dead": true
-   }
-  },
-  "tir": {
-   "25": {
-    "portee": 1483.54,
-    "frames": 104,
-    "dead": false
-   },
-   "40": {
-    "portee": 1973.8,
-    "frames": 113,
-    "dead": false
-   },
-   "55": {
-    "portee": 2466.81,
-    "frames": 122,
-    "dead": false
-   },
-   "70": {
-    "portee": 2945.03,
-    "frames": 130,
-    "dead": false
-   },
-   "85": {
-    "portee": 3438.04,
-    "frames": 139,
-    "dead": false
-   },
-   "100": {
-    "portee": 3810.63,
-    "frames": 84,
+    "frames": 151,
     "dead": true
    }
   },
   "coch": {
    "25": {
-    "portee": 1646.45,
-    "frames": 128,
+    "portee": 1653.64,
+    "frames": 118,
     "dead": false
    },
    "40": {
-    "portee": 2189.33,
+    "portee": 2196.65,
     "frames": 134,
     "dead": false
    },
    "55": {
-    "portee": 2732.38,
-    "frames": 139,
+    "portee": 2739.68,
+    "frames": 147,
     "dead": false
    },
    "70": {
-    "portee": 3275.74,
-    "frames": 144,
+    "portee": 3282.7,
+    "frames": 160,
     "dead": false
    },
    "85": {
-    "portee": 3778.91,
-    "frames": 131,
+    "portee": 3780.5,
+    "frames": 162,
     "dead": false
    },
    "100": {
-    "portee": 3508,
-    "frames": 134,
+    "portee": 3644.96,
+    "frames": 143,
     "dead": false
+   }
+  },
+  "tir": {
+   "25": {
+    "portee": 1511.17,
+    "frames": 89,
+    "dead": false
+   },
+   "40": {
+    "portee": 2004.67,
+    "frames": 97,
+    "dead": false
+   },
+   "55": {
+    "portee": 2501.67,
+    "frames": 106,
+    "dead": false
+   },
+   "70": {
+    "portee": 2995.17,
+    "frames": 115,
+    "dead": false
+   },
+   "85": {
+    "portee": 3492.17,
+    "frames": 124,
+    "dead": false
+   },
+   "100": {
+    "portee": 3810.63,
+    "frames": 80,
+    "dead": true
    }
   }
  }

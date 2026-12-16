@@ -151,8 +151,99 @@ async def mesurer_proto(ralenti, coups):
     finally:
         await ws.close(); proc.terminate()
 
+# ---------- relever le prototype, image par image --------------------
+# C'est la référence du lot 6 ter : le prototype en marche, pas une table.
+# `tests/donnee.js` porte les valeurs qui en sortent.
+URL_DONNEE2 = "http://localhost:8765/maquette-lancer-donnee.html#donnee2"
+PREP_RELEVE = """(() => {
+  document.querySelector('#voile').hidden = true;
+  const st = document.querySelector('#stage');
+  st.style.flex = '0 0 650px'; st.style.height = '650px';
+  __lab.taille();
+  window.__rel = { on: false, t: [] };
+  const r = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = fn => r(t => {
+    fn(t);
+    if (!window.__rel.on) return;
+    // l'estampille de l'IMAGE : le prototype avance sa physique de
+    // (ts − précédent), l'état relevé est celui de l'instant `t`
+    window.__rel.t.push({ t, phase: __lab.G.phase, b: __lab.G.bodies.map(b => ({
+      k: b.k, x: +b.x.toFixed(6), z: +b.z.toFixed(6), y: +b.y.toFixed(6),
+      vx: +b.vx.toFixed(6), vz: +b.vz.toFixed(6), vy: +b.vy.toFixed(6),
+      air: !!b.air, rest: !!b.rest, dead: !!b.dead })) });
+  });
+  return 1;
+})()"""
+
+def LANCER_RELEVE(bouton, D, decor):
+    return """(async () => {
+  const dors = ms => new Promise(z => setTimeout(z, ms));
+  const G = __lab.G;
+  const cv = document.querySelector('#cv'), r = cv.getBoundingClientRect();
+  const ev = (t, x, y) => cv.dispatchEvent(new PointerEvent(t, { pointerId: 1, pointerType: 'touch',
+      isPrimary: true, bubbles: true, cancelable: true, clientX: r.left + x, clientY: r.top + y }));
+  G.left = 20; document.querySelector('#voile').hidden = true;
+  for (let i = 0; i < 40 && G.phase !== 'aim'; i++) {
+    ev('pointerdown', r.width / 2, r.height / 2); ev('pointerup', r.width / 2, r.height / 2);
+    await dors(250);
+  }
+  await dors(2200);
+  const bt = Array.from(document.querySelectorAll('button')).find(b => (b.textContent||'').trim() === BOUTON);
+  if (bt) bt.click();
+  await dors(300);
+  G.bodies.length = 0;
+  for (const o of DECOR) G.bodies.push({ k: o.k, team: o.team || null, x: o.x,
+    y: o.k === 'c' ? 0.02 : 0.045, z: o.z, vx: 0, vy: 0, vz: 0,
+    r: o.k === 'c' ? 0.02 : 0.045, m: o.k === 'c' ? 0.04 : 1,
+    air: false, rest: true, dead: false, track: [] });
+  const q = __lab.proj(0, 0, DIST);
+  ev('pointerdown', q.x, q.y + 84);
+  await dors(1500);
+  const vrai = Math.random; Math.random = () => 0;     // pas de dispersion
+  window.__rel.t.length = 0; window.__rel.on = true;
+  ev('pointerup', q.x, q.y + 84);
+  Math.random = vrai;
+  for (let i = 0; i < 400; i++) { await dors(50); if (G.phase === 'measure' || G.phase === 'aim') break; }
+  await dors(300); window.__rel.on = false;
+  return JSON.stringify({ images: window.__rel.t.length, phase: G.phase });
+})()""".replace("BOUTON", json.dumps(bouton)).replace("DIST", str(D)).replace("DECOR", json.dumps(decor))
+
+CAS_RELEVE = [("roulette", "Roulette", 2.0), ("roulette", "Roulette", 3.0),
+              ("demi", "Demi-portée", 4.0), ("demi", "Demi-portée", 5.0),
+              ("plombee", "Plombée", 6.0), ("plombee", "Plombée", 6.5),
+              ("tir", "Tir", 7.5)]
+
+async def relever(sortie="proto-releve.json"):
+    s, ws, proc = await ouvrir(URL_DONNEE2, densite=2, ralenti=1)
+    out = {}
+    try:
+        await s.js("""(() => { const b = Array.from(document.querySelectorAll('button')).find(x => /jouer/i.test(x.textContent||'')); if (b) b.click(); return 1; })()""", attendre=False)
+        await asyncio.sleep(1.2)
+        await s.js(PREP_RELEVE, attendre=False)
+        await asyncio.sleep(1.0)
+        for cle, bouton, D in CAS_RELEVE:
+            # Le prototype plafonne son pas à 50 ms : une image plus longue
+            # lui fait PERDRE du temps. On recommence tant que ça arrive.
+            for essai in range(5):
+                info = await s.js(LANCER_RELEVE(bouton, D, [{"k": "c", "x": 0.0, "z": 13.0}]))
+                rel = json.loads(await s.js("JSON.stringify(window.__rel.t)", attendre=False))
+                dts = [rel[i]["t"] - rel[i-1]["t"] for i in range(1, len(rel))]
+                pire = max(dts) if dts else 0
+                if pire <= 40: break
+                await asyncio.sleep(1.5)
+            print(f"{cle} {D} : {len(rel)} relevés, pire image {pire:.1f} ms")
+            out[f"{cle}-{D}"] = rel
+            await asyncio.sleep(0.8)
+        json.dump(out, open(sortie, "w"))
+        print("écrit", sortie)
+    finally:
+        await ws.close(); proc.terminate()
+
 if __name__ == "__main__":
     quoi = sys.argv[1] if len(sys.argv) > 1 else "mesure"
     ralenti = int(sys.argv[2]) if len(sys.argv) > 2 else 4
     coups = int(sys.argv[3]) if len(sys.argv) > 3 else 6
-    asyncio.run((mesurer_proto if quoi == "prototype" else mesurer_jeu)(ralenti, coups))
+    if quoi == "releve":
+        asyncio.run(relever(sys.argv[2] if len(sys.argv) > 2 else "proto-releve.json"))
+    else:
+        asyncio.run((mesurer_proto if quoi == "prototype" else mesurer_jeu)(ralenti, coups))

@@ -108,6 +108,30 @@ Mesurer les deux dans la même session est ce qui donne un sens aux
 chiffres : la machine du banc a ses propres à-coups, le prototype les
 montre aussi.
 
+`?images=30` (avec `?reel`) ne livre qu'une image sur deux, comme un écran
+à 30 images par seconde. Depuis le lot 6 ter la physique avance du temps
+écoulé, pas d'une image : c'est l'épreuve qui le prouve.
+
+## Relever le prototype image par image (lot 6 ter)
+
+Depuis le lot 6 ter, la physique du roulé et des chocs n'est plus calibrée
+sur une table : c'est celle du prototype, reprise. La référence est donc le
+prototype EN MARCHE, relevé image par image :
+
+```bash
+python3 banc-chrome.py releve proto-releve.json
+```
+
+Chaque lancer est rejoué sans dispersion (`Math.random` rendu nul le temps
+du lâcher) et vérifié : si une image a dépassé 40 ms, on recommence — le
+prototype plafonne son pas à 50 ms, et au-delà il PERD du temps, ce qui
+rend le relevé inutilisable. Les valeurs qui en sortent (vitesse après la
+chute, longueur et durée du roulé) sont inscrites dans `tests/donnee.js` :
+le banc les vérifie à chaque exécution.
+
+`window.MESURE.corpsReleve()` donne la même chose côté jeu — le corps
+lancé, pas de physique par pas.
+
 ## Tests numériques de la physique
 
 `tests/portees.js` rejoue des lancers hors navigateur sur les deux

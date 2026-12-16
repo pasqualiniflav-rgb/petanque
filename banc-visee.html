@@ -43,7 +43,29 @@ window.BANC_REEL = /(^|[?&])reel(=|&|$)/.test(location.search);
 // avec un ordonnanceur à MessageChannel, que Chrome ne bride pas. Le JEU, lui,
 // garde le vrai requestAnimationFrame : seule cette page le remplace.
 (() => {
-  if (window.BANC_REEL) { window.BANC_CADENCE = 0; window.BANC_IMAGES = null; window.BANC_RELANCER = () => {}; return; }
+  if (window.BANC_REEL) {
+    window.BANC_CADENCE = 0; window.BANC_IMAGES = null; window.BANC_RELANCER = () => {};
+    // `?images=30` : on ne livre qu'une image sur deux, comme un écran à
+    // 30 images par seconde. L'horloge, elle, reste la vraie — c'est tout
+    // l'objet de l'épreuve : la partie doit avancer à la même vitesse.
+    const m = /[?&]images=(\d+)/.exec(location.search);
+    window.BANC_IPS = m ? +m[1] : 0;
+    const vraiRAF = window.requestAnimationFrame.bind(window);
+    // La décision se prend PAR IMAGE, pas par rappel : sinon, plusieurs
+    // boucles en attente se volent la seule image livrée et l'une d'elles
+    // ne repasse jamais.
+    let derniereLivree = 0, imageVue = -1, livrer = true;
+    window.requestAnimationFrame = fn => vraiRAF(t => {
+      if (t !== imageVue) {
+        imageVue = t;
+        const ips = window.BANC_IPS;
+        livrer = !ips || t - derniereLivree >= 1000 / ips - 2;
+        if (livrer) derniereLivree = t;
+      }
+      if (livrer) fn(t); else window.requestAnimationFrame(fn);
+    });
+    return;
+  }
   const file = [];
   const ch = new MessageChannel();
   let id = 1, derniere = 0;
@@ -69,8 +91,14 @@ window.BANC_REEL = /(^|[?&])reel(=|&|$)/.test(location.search);
       window.BANC_IMAGES--;
     }
     derniere = t;
+    // L'HORLOGE DU BANC avance d'un soixantième de seconde PAR IMAGE
+    // livrée. Depuis le lot 6 ter, la physique du jeu lit le temps écoulé :
+    // une horloge figée ne la ferait plus avancer du tout. Un pas par
+    // image, c'est à la fois déterministe (le banc reste reproductible) et
+    // exactement ce que ferait un écran à 60 images par seconde.
+    if (window.BANC_HORLOGE) window.BANC_HORLOGE(1000 / 60);
     const f = file.shift();
-    if (f) { try { f(t); } catch (e) {} }
+    if (f) { try { f(performance.now()); } catch (e) {} }
   };
   // relancer la livraison quand on dégèle
   window.BANC_RELANCER = () => { for (let i = 0; i < 4; i++) setTimeout(() => ch.port2.postMessage(0), 0); };
@@ -127,20 +155,20 @@ window.PETANQUE_APP = true;
     });
     return;
   }
-  // Horloge ENTIÈREMENT virtuelle : elle n'avance que sur appel. Sans cela,
-  // le temps réel continue de courir entre deux appels d'outil et la
-  // concentration file toute seule — un état capturé n'est plus celui voulu.
+  // Horloge ENTIÈREMENT virtuelle : elle n'avance QUE sur livraison d'une
+  // image (voir l'ordonnanceur ci-dessus), d'un soixantième de seconde à
+  // chaque fois. Le banc reste donc reproductible au pas près, et le jeu
+  // voit passer un temps régulier — ce que la physique du lot 6 ter exige.
   let horloge = vrai();
   performance.now = () => horloge;
+  window.BANC_HORLOGE = ms => { horloge += ms; };
   window.BANC.vrai = vrai;
   window.BANC.remettre = () => { horloge = vrai(); };
-  // Avancer l'horloge PAR PAS DE 16 ms, une image à chaque pas : le jeu
-  // plafonne volontairement à 0,1 s par image (un onglet qui revient de
-  // l'arrière-plan ne doit pas faire bondir la concentration). Un saut d'un
-  // seul coup serait donc avalé — on simule du vrai temps, à 60 images/s.
+  // Avancer de `ms` : on laisse simplement passer les images qu'il faut.
   window.BANC.avancer = async ms => {
-    for (let reste = ms; reste > 0; reste -= 16) {
-      horloge += Math.min(16, reste);
+    const cible = horloge + ms;
+    let garde = 0;
+    while (horloge < cible && garde++ < 20000) {
       await new Promise(r => requestAnimationFrame(() => r()));
     }
     return horloge;
@@ -150,13 +178,11 @@ window.PETANQUE_APP = true;
 // prendre une capture. On le gèle le temps de la pose, puis on le relâche.
 (() => {
   const vrai = Date.now.bind(Date);
+  // L'HORLOGE DU TOUR se gèle dans les deux modes, y compris `?reel` : le
+  // chronomètre lancerait à notre place pendant qu'on prépare une mesure.
+  // Elle est indépendante de celle de la concentration (performance.now),
+  // qui reste vraie en mode réel.
   let fige = 0, saut = 0;
-  if (window.BANC_REEL) {
-    window.BANC.gelerTour = () => 0;
-    window.BANC.degelerTour = () => {};
-    window.BANC.sauterTour = () => 0;
-    return;
-  }
   Date.now = () => (fige || vrai()) + saut;
   window.BANC.gelerTour = () => { fige = vrai(); return fige; };
   window.BANC.degelerTour = () => { fige = 0; };

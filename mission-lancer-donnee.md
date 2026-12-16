@@ -330,3 +330,54 @@ Correction à reprendre de la maquette (version du 15 décembre au soir) : le gr
 | Le jeu ressemble à la maquette | captures 390 × 844 dans la situation de la planche K (cochonnet à 7,5 m, demi-portée), au repos, en zoom, en vol et à l'arrivée, côte à côte avec `maquette-sols.html` réglée sur « Décor enrichi » (boules et figures exceptées) |
 | Rien d'autre n'a changé | les bancs passent ; mêmes résultats de lancer qu'avant le lot |
 | Le coût est connu | tableau : images par seconde et pire image au repos, pendant le zoom et pendant le vol, dans Chrome avec le processeur ralenti ×4. La mesure sur iPhone est faite par Flavio avec `?mesure` |
+
+## Lot 6 ter : le temps et le roulé du prototype
+
+Ajouté le 16 décembre 2026, après le deuxième essai au téléphone (vidéo de 56 s, iPhone, Safari, enregistrement d'écran actif). À faire avant le lot 7.
+
+Deux défauts, mesurés sur la vidéo et dans le code au commit 6c14bb0. Le deuxième vient de cet ordre de mission lui-même (lot 1, « Le corps lancé ») : c'est lui qu'on corrige.
+
+**Le jeu tourne au ralenti dès que l'écran rafraîchit moins de 60 fois par seconde.** La boucle du lancer exécute un pas de physique de 1/60 s par image affichée. Pendant le vol du cochonnet, la vidéo ne contient que 30 images distinctes par seconde : le jeu avance donc à mi-vitesse. Ce lancer dure environ 5 s du lâcher à l'arrêt, contre 2,1 s dans le prototype. Le prototype, lui, avance du temps réellement écoulé.
+
+**Après la chute, la boule repart beaucoup trop vite.** Le lot 1 a demandé de retrouver la longueur du roulé du prototype avec le frottement du jeu (vitesse × `muRoll` à chaque image). Avec ce frottement, la vitesse reste proportionnelle à la distance qui reste à parcourir. Pour la même longueur, la boule doit donc repartir bien plus vite que dans le prototype, qui freine de façon constante. Vitesse juste après la chute :
+
+| Coup | Chute | Roulé | Jeu | Prototype |
+| --- | --- | --- | --- | --- |
+| Roulette | 2 m | 6,8 m | 17,7 m/s | 4,6 m/s |
+| Roulette | 3 m | 16,1 m | 42,1 m/s | 7,1 m/s |
+| Demi-portée | 4 m | 2,9 m | 7,5 m/s | 3,0 m/s |
+| Demi-portée | 5 m | 4,1 m | 10,8 m/s | 3,6 m/s |
+| Plombée | 6 m | 0,4 m | 1,0 m/s | 1,1 m/s |
+
+Dans la vidéo, une roulette arrive ainsi dans le groupe du cochonnet à la vitesse d'un tir et envoie une boule dans le coin du fond.
+
+### 1. Le temps réel
+
+À chaque image, la physique exécute autant de pas fixes de 1/60 s que le temps écoulé depuis l'image précédente en contient (un accumulateur ; le reste passe à l'image suivante), quatre pas au plus par image. La suite des pas ne change pas : la simulation reste identique pas pour pas sur tous les appareils, seul le nombre d'états dessinés change. Même règle pour tout ce qui bouge pendant un lancer (caméra, poussière, retour). Les bots et les bancs, qui simulent sans dessiner, ne changent pas.
+
+### 2. La physique du prototype, au roulé et aux chocs
+
+La référence citée dans « Contexte et périmètre » (« sa physique 3D en mètres est une référence de calibrage, pas du code à reprendre ») ne vaut plus pour ces lois : on reprend celles de `integrate` et `collide` du prototype, converties en pixels et en pas fixes de 1/60 s (sous-pas autorisés).
+
+- Au roulé : freinage constant, 1,55 m/s² pour une boule, 2,4 m/s² pour le cochonnet ; arrêt sous 0,03 m/s. `muRoll` et `atterrit` disparaissent.
+- À la chute : la vitesse horizontale perd 0,9 × sin² de l'angle d'arrivée pour une boule, 0,6 × sin² pour le cochonnet, comme dans le prototype. Le cochonnet garde la cloche et l'arrêt du lot 6 bis (un dixième de la distance, 1,20 m au plus) : seule sa vitesse au sol est recalculée pour ce freinage.
+- Aux chocs : chocs mats, coefficient 0,5 ; masses du prototype (boule 1, cochonnet 0,04).
+- Le tir : son vol, sa chute et ses chocs suivent les mêmes lois. Une donnée posée sur une boule reste un tir au fer.
+- Les règles de jeu ne changent pas : boule morte, cochonnet hors limites, relance, points.
+- La fronde, quand elle est choisie en réglage, suit la nouvelle physique ; ses portées restent celles du banc à 3 % près.
+
+### 3. Une règle de preuve, pour ce lot et les suivants
+
+Jusqu'ici, les preuves comparaient le jeu au prototype à l'arrivée (où la boule tombe, où elle s'arrête, combien d'images dure le vol). Les deux défauts de ce lot passaient donc. Désormais, tout ce qui bouge se compare aussi dans le temps : le même lancer est joué dans le prototype et dans le jeu, la position et la vitesse de la boule sont relevées à chaque image, et les deux courbes sont superposées. Ces mesures se font à 60 images par seconde et à 30, la cadence vue sur l'iPhone.
+
+### Preuves du lot 6 ter
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le temps est réel | un même lancer (demi-portée à 4 m, roulette à 2 m, cochonnet à 7,5 m) joué dans Chrome à 60 images par seconde, puis limité à 30 et à 20 : même durée du lâcher à l'arrêt, à une image près ; mêmes positions finales, au bit près |
+| Le roulé est celui du prototype | tableau par coup (roulette 2 et 3 m, demi 4 et 5 m, plombée 6 m, cochonnet 7,5 m) : vitesse juste après la chute, vitesse à 1 m de l'arrêt, longueur et durée du roulé, jeu et prototype côte à côte ; écart d'au plus 5 % |
+| Les chocs sont ceux du prototype | trois situations rejouées dans le prototype et dans le jeu : demi-portée qui touche une boule, roulette qui arrive dans le groupe du cochonnet, tir au fer ; positions après l'arrêt à moins de 5 cm |
+| Le lancer a la durée du prototype | durées du lâcher à l'arrêt : demi-portée à 4 m 2,65 s, roulette à 2 m 3,28 s, plombée à 6,5 m 2,21 s, cochonnet à 7,5 m 2,09 s, à 5 % près, quel que soit le nombre d'images par seconde |
+| Rien d'autre n'a cassé | les onze bancs passent ; ceux dont les références changent avec la physique (portées, carreau, bots, mortes) donnent l'ancienne et la nouvelle valeur, et les bots gardent leur ordre (Fada plus précis que Pointeur, plus précis que Fanny) |
+| Les courbes se superposent | pour les six lancers du tableau, position et vitesse de la boule à chaque image, jeu et prototype superposés, à 60 et à 30 images par seconde : écart d'au plus 5 cm et 5 % |
+| Sur le téléphone | essai de Flavio avec `?mesure`, sans enregistrement d'écran puis avec |
