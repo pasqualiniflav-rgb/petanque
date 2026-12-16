@@ -148,6 +148,56 @@ lot 6 quinquies. `BANC.annoncerConcurrent()` écrit une annonce rivale pour
 le tour en cours — ce que fait un second appareil qui lance la même boule
 au même moment.
 
+## Deux appareils lancent la même boule (`banc-concurrents.html`, lot 6 sexies)
+
+Le banc de visée partage une mémoire locale entre deux cadres : il ne sait
+ni dans quel ORDRE deux écritures arrivent, ni refuser une écriture. Pour
+départager deux lancers concurrents, il faut les deux. `banc-concurrents.html`
+est une page à part, qui pilote toute seule :
+
+```bash
+python3 banc-serveur.py 8765
+```
+
+Puis `http://localhost:8765/banc-concurrents.html`, bouton « Lancer sur la
+base du banc » — ou `?auto=banc` dans l'adresse, et la page se lance seule
+(`?cas=1,3` n'en joue que certains). Trois clients : A, B, et C qui
+regarde. A et B lancent la même boule à 50 ms d'écart ; à la fin, les trois
+écrans et la base doivent détenir le même état. Le tableau donne le verdict
+de chaque cas, le journal donne **l'ordre d'arrivée à la base**.
+`window.RESULTATS` contient tout, pour un pilote.
+
+- La base du banc vit dans la page du pilote. Elle sert les requêtes dans
+  l'ordre où elles arrivent, refuse une écriture conditionnelle sur une
+  place prise (412, avec la fiche en place) et pousse chaque changement
+  aux clients par un flux, comme Firebase.
+- Chaque client a sa latence (ajoutée à chaque lecture, à chaque écriture
+  et à chaque message du flux) et son horloge (`Date.now` décalé).
+- Les deux lâchers passent par `BANC.lancerAuto()` : le lancer automatique
+  du chronomètre, déclenché à l'instant voulu, avec un hasard fixé.
+- **Le témoin.** `?app=app-temoin.js` charge un autre jeu compilé. Pour
+  prouver que le banc voit bien un défaut, compiler le commit d'avant avec
+  le seul crochet `BANC.lancerAuto` (le bloc `useEffect` qui le définit
+  dans `App.jsx`) et le jouer : sur ab3a477, les quatre cas de la mission
+  échouent.
+- **La vraie base.** Le bouton « Lancer sur la vraie base » joue les mêmes
+  cas sur Firebase, avec le vrai flux temps réel, dans une partie d'essai
+  (`BANC…`) effacée à la fin. Le bouton « Vérifier la réservation » fait
+  la vérification préalable : une écriture `if-match` passe-t-elle depuis
+  CE navigateur ? À ouvrir en ligne, dans Chrome et dans Safari sur iPhone :
+  `https://pasqualiniflav-rgb.github.io/petanque/banc-concurrents.html`.
+
+`tests/concurrents.js` vérifie hors navigateur ce qui ne dépend pas de
+l'écran : ce que `reserverLancer` conclut de chaque réponse de la base, et
+la numérotation des versions.
+
+```bash
+npx esbuild tests/concurrents.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/concurrents.cjs && node /tmp/concurrents.cjs
+```
+
+Le banc de visée, lui, range les réservations à part (`bancres.…` dans
+`localStorage`) : `BANC.base` ne contient toujours que des parties.
+
 ## Tests numériques de la physique
 
 `tests/portees.js` rejoue des lancers hors navigateur sur les deux

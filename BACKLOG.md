@@ -736,6 +736,60 @@ Trois détails ont fait la différence entre « ça glisse » et « ça glisse s
 - **Le banc n'a pas de flux temps réel** : son second client découvre les lancers par le sondage, toutes les quatre secondes. Le conflit à 50 ms se prouve donc au niveau de ce que les deux appareils se disputent vraiment — l'état partagé —, pas en laissant deux boucles de jeu tomber au même instant.
 - **Les mesures au processeur ralenti ×4 sont bruitées** par la machine du banc : d'une série à l'autre, la même mesure va de 222 à 344 ms. Le chiffre qui ne bouge pas, lui, c'est celui du jeu : 0 à 38 ms au lâcher, 0,1 à 12,3 ms à l'arrêt.
 
+## 🧷 Lot 6 sexies — c'est Firebase qui dit qui a lancé le premier *(mission-lancer-donnee.md)*
+
+Trou trouvé à la vérification du lot 6 quinquies. Quand deux appareils lançaient la même boule, chacun écrivait son résultat, et le perdant n'adoptait celui de Firebase que si sa propre version — **l'heure de son téléphone** — était plus petite. Or Firebase garde la dernière écriture **arrivée**, et l'ordre d'arrivée n'est ni l'ordre de départ ni celui des horloges. Avec deux latences différentes, ou deux horloges décalées, le perdant gardait sa boule et les écrans divergeaient. Cas réels : le lancer automatique d'un absent contre l'absent qui lance au dernier moment ; un bot lancé par l'hôte et par un autre appareil.
+
+### 1. La réservation
+
+Au lâcher, en même temps que l'annonce et sans l'attendre, l'appareil **réserve la boule** : une écriture qui ne passe que si la place est vide (`if-match: null_etag`), à `petanque-lancers/<code>/<version du tapis de départ>` — hors du nœud de la partie, que `saveGame` réécrit en entier. Le premier arrivé l'obtient. Les autres reçoivent un refus (412) qui contient la fiche du gagnant, donc **son lancer** : le perdant n'a rien à attendre du flux, où sa propre annonce a pu recouvrir celle du gagnant.
+
+- **Réservation obtenue** : rien ne change.
+- **Réservation refusée** : l'appareil n'écrit plus rien pour ce lancer. Il arrête son vol et joue celui du gagnant depuis le début, à vitesse normale, comme un second client, avec un mot sur l'ardoise : « Fanny a lancé en même temps : c'est son lancer qui compte. »
+- **Réponse pas encore arrivée à l'arrêt** : l'état s'affiche et la main est rendue comme avant ; la publication part quand la réponse arrive. Si c'est un refus, le résultat affiché est effacé et le lancer du gagnant rejoué.
+- **Pas d'arbitre** (règles de la base, réseau coupé, fiche illisible) : le lancer vaut comme avant ce lot. Seul un refus explicite, avec la fiche d'un autre lancer du même tour, fait un perdant : **on ne bloque jamais une partie faute d'arbitre.**
+- Les réservations d'une partie sont effacées à la nouvelle partie (au lancement, et au retour au salon).
+
+### 2. Les versions
+
+- **L'annonce d'un lancer ne doit plus rien à l'horloge** : elle porte la version du tapis de départ, plus un. Deux annonces parties du même tapis ont donc la même version : un appareil qui a reçu l'une ignore l'autre.
+- **Le résultat se numérote au moins deux crans au-dessus du tapis de départ**, et au-dessus de tout ce que l'appareil a vu passer pendant le vol, même ignoré. Aucun appareil ne peut ignorer le résultat du gagnant, quelle que soit l'heure que croit avoir chaque téléphone.
+- La comparaison `frais.rev > st.rev` a disparu. La fusion des joueurs arrivés pendant le lancer reste.
+
+### 3. La base ne reste pas sur une vieille annonce
+
+Trouvé par le banc, pas prévu par la mission : quand le réseau du perdant est plus lent que le vol du gagnant, **son annonce arrive à la base après le résultat** et le recouvre. Les appareils l'ignorent (version plus basse), mais la base restait sur « lancer en cours » jusqu'au coup suivant — trente secondes sur le banc, le temps que le chronomètre relance. Maintenant, l'appareil qui tient la boule remet son résultat dès qu'il voit passer un état plus ancien que le sien : 100 ms sur le banc.
+
+### Preuves du lot 6 sexies
+
+Le banc est neuf : `banc-concurrents.html`. Trois clients (A, B, et C qui regarde), une **base de banc qui sert les écritures dans l'ordre où elles arrivent**, refuse une écriture conditionnelle et pousse chaque changement par un flux ; une latence et une horloge **par client**. Les deux lâchers partent du lancer automatique du chronomètre, avec un hasard fixé.
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| Le banc voit le trou | les quatre cas de la mission joués sur **ab3a477** (plus le seul crochet du banc) : **quatre échecs**. La base finit sur la boule de A, les écrans de A et B sur celle de B ; C suit l'un ou l'autre selon le cas |
+| Deux lancers concurrents finissent pareil partout | A à 800 ms, B à 50 ms ; A puis B à 50 ms, B puis A à 50 ms ; les mêmes avec l'horloge de B avancée de 2 s. **Quatre cas sur quatre** : B obtient la boule (réponse en 50 ms), A est refusé (800 ms, en plein vol), et A, B, C et la base finissent sur le même état — une seule boule de plus, un seul décompte de moins, plus rien en cours |
+| Et dans les coins | cinq cas de plus, tous réussis : **le refus arrive après l'arrêt** (A à 3,5 s : son résultat était déjà à l'écran, il est effacé ; son annonce recouvre le résultat de B, que B remet) ; **latences égales** (le premier à lancer gagne) ; **l'annonce du perdant arrive la première** (C regarde le mauvais lancer, puis le bon) ; **cochonnet** mis en jeu par le gagnant ; **cochonnet raté par le gagnant** alors que le perdant l'avait réussi (on relance, partout) |
+| Sur la vraie base | **à faire une fois le lot en ligne** : la même page, bouton « Lancer sur la vraie base », et la vérification préalable (`if-match` depuis Chrome et depuis Safari sur iPhone) — voir plus bas |
+| Le lanceur n'attend toujours pas le réseau | six lancers dont un cochonnet, 800 ms de latence ajoutée. La boule quitte la main à **220,4 à 221,0 ms** (ab3a477, même banc : 220,4 à 220,7). Processeur ralenti ×4 : 223,9 à 233,1 ms (ab3a477 : 221,9 à 234,0). La réponse de Firebase arrive à 801 ms, en plein vol. De la boule arrêtée à la main rendue : 0,2 à 1,9 ms |
+| La réservation, pièce par pièce | `tests/concurrents.js`, douzième banc : chaque réponse possible de la base (place vide, place prise, réponse perdue puis refus par sa propre fiche, refus illisible, fiche d'un autre tour, refus des règles, réseau coupé, erreur du serveur), le premier ARRIVÉ qui gagne dans les deux sens, les versions avec un téléphone en retard d'une heure |
+| Rien d'autre n'a cassé | les onze bancs passent, et le douzième |
+
+### Décisions prises en route
+
+- **La place porte la version du tapis** (`rev`), comme la mission le proposait. Elle ne peut pas resservir : une réservation oubliée ne bloquera jamais un lancer d'une autre partie.
+- **À la relance du cochonnet, l'état est posé sur l'appareil tout de suite**, comme pour un résultat. Avant, l'appareil attendait le retour de sa propre écriture pour savoir que la table était libre.
+- **Deux lancers de suite du même appareil, le premier sans verdict** (réseau plus lent qu'un vol) : le second part quand même — on ne retient pas le joueur — mais rien de lui n'est écrit tant que le premier n'est pas réglé. Si le premier est effacé, le second l'est aussi.
+- **Un lancer rejoué depuis un état qui est déjà un résultat ne fige plus l'écran huit secondes** à attendre un résultat qui est déjà là. Cela arrivait à tout appareil qui manquait une annonce ; avec ce lot, cela arrive aussi à celui qui a regardé le lancer d'un perdant.
+- **Un crochet pour le banc** : `window.BANC.lancerAuto()` déclenche le lancer automatique du tour en cours, par l'appel même du chronomètre. Il n'existe que si la page définit `window.BANC` — le jeu en ligne ne l'a pas.
+
+### Signalé, non corrigé
+
+- **Un troisième appareil peut regarder d'abord le lancer du perdant**, si l'annonce du perdant arrive avant celle du gagnant. Il voit alors les deux lancers l'un après l'autre et finit sur le bon état. Lui dire lequel compte demanderait une lecture de plus à chaque annonce.
+- **Deux appareils qui ne sont pas sur la même version du même tapis ne sont pas départagés** : si une écriture qui ne joue rien (un joueur qui rejoint, une tournée) est en route au moment exact où les deux lancent, ils visent deux places différentes. Il faudrait une clé faite du tour et non de la version, avec un compteur de relances dans l'état partagé.
+- **Le lanceur disparu qui revient** : passé 8 s sans résultat, un autre appareil relance la boule depuis l'annonce — donc depuis une autre version. Si le premier lanceur reparaît et publie, les deux résultats se disputent comme avant ce lot.
+- **Les autres écritures** (`mutate` : tournée, pause, équipe) relisent la base puis réécrivent tout : elles peuvent encore recouvrir un résultat arrivé entre-temps.
+- **Les réservations d'une partie abandonnée restent dans la base**, comme la partie elle-même. Quelques centaines d'octets par lancer.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

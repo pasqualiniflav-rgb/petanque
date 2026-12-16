@@ -450,3 +450,32 @@ Deux écarts avec le prototype, qui n'a pas de réseau et ne fige jamais la cam�
 | Un conflit se règle proprement | deux clients qui lancent la même boule à 50 ms d'écart : un seul lancer reste, les deux écrans finissent sur le même état, rien n'est compté deux fois |
 | Rien d'autre n'a cassé | les onze bancs passent |
 | Sur le téléphone | essai de Flavio en 4G, avec et sans VPN, avec `?mesure` |
+
+## Lot 6 sexies : c'est Firebase qui dit qui a lancé le premier
+
+Ajouté le 16 décembre 2026, 23 h, à la vérification du lot 6 quinquies (ab3a477). Petit lot, à faire avant le lot 7.
+
+Le lot 6 quinquies est vérifié : onze bancs, plus aucune attente réseau dans le chemin du lancer, plus de rattrapage. Il reste un trou dans le départage de deux lancers concurrents.
+
+**Le trou.** Après sa publication, le lanceur relit la partie et n'adopte l'état de Firebase que si `frais.rev > st.rev`. Or `rev` est l'heure du téléphone qui écrit, alors que c'est la dernière écriture arrivée chez Firebase qui l'emporte, et les deux ordres ne coïncident pas toujours. Exemple : A (4G + VPN, 800 ms) écrit à 3,00 s, B (wifi, 50 ms) à 3,05 s. L'écriture de B arrive la première, celle de A la dernière : Firebase garde A. B relit aussitôt, retrouve son propre état et n'adopte rien ; quand l'état de A lui arrive par le flux, `integrer` l'ignore (3,00 < 3,05). B reste sur sa boule, Firebase et A sur l'autre. Même chose si les horloges des deux téléphones sont décalées de plus que l'écart entre les deux lancers. Le test à 50 ms est passé parce que les deux clients avaient la même latence.
+
+Ce cas arrive en vrai : le lancer automatique d'un absent (par un autre appareil, 4 s après la fin du chrono) contre l'absent qui lance au dernier moment ; un bot lancé par l'hôte pendant qu'un autre appareil, passé la grâce de 3 s, le lance aussi. Depuis le lot 6 quinquies, la fenêtre de conflit est la latence du réseau : jusqu'à une seconde en 4G avec un VPN.
+
+**La règle : le premier arrivé chez Firebase gagne, et c'est Firebase qui le dit, pas les horloges.**
+
+- Au lâcher, en même temps que l'annonce et sans l'attendre, l'appareil réserve la boule : une écriture qui ne réussit que si la place est vide (`if-match: null_etag`, requête conditionnelle de l'API REST), à une clé propre au tapis de départ (par exemple la `rev` de l'état d'où part le lancer), hors du nœud de la partie que `saveGame` réécrit en entier.
+- Réservation obtenue : rien ne change.
+- Réservation refusée (412) : l'appareil n'écrit plus rien pour ce lancer. Dès qu'il le sait, il arrête son vol et joue celui du gagnant depuis le début, à vitesse normale, comme un second client. Un mot à l'écran : « {nom} a lancé en même temps : c'est son lancer qui compte. »
+- Si la réponse n'est pas arrivée à l'arrêt : l'état s'affiche et la main est rendue comme aujourd'hui ; la publication part quand la réponse arrive.
+- La comparaison `frais.rev > st.rev` disparaît. La fusion des joueurs arrivés pendant le lancer reste.
+- La `rev` d'un commit dépasse toute version reçue, même une annonce ignorée pendant le vol : aucun appareil ne doit pouvoir ignorer le commit du gagnant.
+- D'abord, vérifier sur la vraie base, depuis Safari sur iPhone et depuis Chrome, qu'une écriture avec `if-match` passe (le navigateur doit avoir le droit d'envoyer cet en-tête) et que les règles de la base autorisent la clé choisie. Sinon, autre réservation : chaque appareil ajoute une entrée datée par le serveur (`{".sv": "timestamp"}`), relit après sa propre écriture, et la plus ancienne gagne.
+- Les réservations d'une partie sont effacées à la nouvelle partie.
+
+### Preuves du lot 6 sexies
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Deux lancers concurrents finissent pareil partout | sur la vraie base, deux onglets Chrome avec le vrai flux temps réel et une latence ajoutée par onglet (800 ms pour A, 50 ms pour B) ; écart de 50 ms dans un sens, puis dans l'autre ; puis les mêmes avec l'horloge de B avancée de 2 s. Dans les quatre cas, A, B et un troisième onglet finissent sur l'état de Firebase : une seule boule de plus, un seul décompte de moins |
+| Le lanceur n'attend toujours pas le réseau | les mesures du lot 6 quinquies (doigt levé → boule qui quitte la main), refaites |
+| Rien d'autre n'a cassé | les onze bancs passent |

@@ -1398,11 +1398,16 @@ async function loadGame(code) {
     return normalize(await r.json());
   } catch { return null; }
 }
-async function saveGame(code, st) {
-  // Numéro de version : l'horodatage, mais jamais en dessous de la version
-  // de départ + 1 — deux téléphones aux horloges décalées ne doivent pas
-  // se faire ignorer mutuellement leurs états comme « périmés »
-  st.rev = Math.max(Date.now(), (st.rev || 0) + 1);
+// Numéro de version : l'horodatage, mais jamais en dessous de la version
+// de départ + 1 — deux téléphones aux horloges décalées ne doivent pas
+// se faire ignorer mutuellement leurs états comme « périmés ». `plancher`
+// monte encore la barre : le résultat d'un lancer s'en sert pour passer
+// au-dessus de tout ce que l'appareil a vu passer (voir `commit`).
+export function revSuivante(rev, plancher = 0) {
+  return Math.max(Date.now(), (rev || 0) + 1, plancher || 0);
+}
+// Écrire l'état tel quel, version comprise.
+async function ecrireGame(code, st) {
   try {
     const r = await fetch(`${DB_URL}/petanque/${encodeURIComponent(code)}.json`, {
       method: "PUT",
@@ -1411,6 +1416,102 @@ async function saveGame(code, st) {
     });
     return r.ok;
   } catch { return false; }
+}
+async function saveGame(code, st) {
+  st.rev = revSuivante(st.rev);
+  return ecrireGame(code, st);
+}
+
+// ---------- La réservation d'un lancer (lot 6 sexies) ----------------
+// Deux appareils peuvent lancer LA MÊME boule au même moment : le lancer
+// automatique d'un absent contre l'absent qui lance au dernier moment, un
+// bot lancé par l'hôte et par un autre appareil. Il faut un arbitre, et
+// ce ne peut pas être l'horloge des téléphones : elles sont décalées, et
+// l'ordre dans lequel deux écritures PARTENT n'est pas celui dans lequel
+// elles ARRIVENT. L'arbitre, c'est Firebase : au lâcher, chaque appareil
+// tente d'écrire sa fiche à une place qui n'accepte qu'UNE écriture
+// (`if-match: null_etag` : la requête ne passe que si la place est vide).
+// Le premier arrivé l'obtient ; les autres reçoivent un refus (412) qui
+// contient la fiche du gagnant — donc son lancer, à rejouer.
+//
+// La place porte la version de l'état d'où part le lancer : deux
+// appareils qui lancent depuis le même tapis visent la même place. Elle
+// vit HORS du nœud de la partie, que `saveGame` réécrit en entier.
+const CHEMIN_LANCERS = "petanque-lancers";
+const urlLancers = (code, cle) =>
+  `${DB_URL}/${CHEMIN_LANCERS}/${encodeURIComponent(code)}` +
+  (cle === undefined ? "" : `/${encodeURIComponent(cle)}`) + ".json";
+export const jetonNeuf = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+// Une requête qui ne répond pas ne doit pas retenir le verdict sans fin.
+async function requeteBornee(url, opts, ms) {
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ac.signal }); }
+  finally { clearTimeout(t); }
+}
+
+// Le verdict :
+//   { verdict: "gagne" }                 — la place est à nous ;
+//   { verdict: "perdu", gagnant: fiche } — un autre l'avait déjà : sa fiche ;
+//   { verdict: "sans-arbitre", raison }  — Firebase n'a pas pu trancher
+//     (règles de la base, réseau coupé, fiche illisible). Le lancer vaut
+//     alors comme avant ce lot : on ne bloque jamais une partie faute
+//     d'arbitre.
+// Seul un refus EXPLICITE, avec la fiche d'un autre lancer du même tour,
+// fait un perdant.
+export async function reserverLancer(code, cle, fiche, { essais = 2, delai = 4000, pause = 500 } = {}) {
+  const url = urlLancers(code, cle);
+  let raison = "réseau";
+  for (let i = 0; i < essais; i++) {
+    if (i) await new Promise(r => setTimeout(r, pause));
+    try {
+      const r = await requeteBornee(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "if-match": "null_etag" },
+        body: JSON.stringify(fiche),
+      }, delai);
+      if (r.ok) return { verdict: "gagne" };
+      if (r.status === 412) {
+        // Le refus contient la valeur en place. Si elle ne se lit pas, on
+        // va la chercher : c'est elle qui dit QUI a gagné.
+        let tenue = null;
+        try { tenue = await r.json(); } catch {}
+        if (!tenue || typeof tenue !== "object") {
+          try { const l = await requeteBornee(url, {}, delai); if (l.ok) tenue = await l.json(); } catch {}
+        }
+        // Notre propre fiche : un premier essai était bien arrivé, c'est
+        // sa réponse qui s'était perdue.
+        if (tenue && tenue.jeton === fiche.jeton) return { verdict: "gagne" };
+        if (tenue && tenue.thrown && tenue.tour === fiche.tour) return { verdict: "perdu", gagnant: tenue };
+        return { verdict: "sans-arbitre", raison: "fiche illisible ou d'un autre tour" };
+      }
+      // Les règles de la base refusent la place, ou la requête est mal
+      // formée : insister n'y changera rien.
+      if (r.status >= 400 && r.status < 500) return { verdict: "sans-arbitre", raison: "refus " + r.status };
+      raison = "erreur " + r.status;
+    } catch { raison = "réseau"; }
+  }
+  // DERNIER RECOURS : lire la place. Une lecture simple passe là où
+  // l'écriture conditionnelle n'a pas rendu de réponse lisible (un
+  // navigateur peut refuser de montrer un refus) — et la place, elle, dit
+  // toujours qui la tient.
+  try {
+    const l = await requeteBornee(url, {}, delai);
+    if (l.ok) {
+      const tenue = await l.json();
+      if (tenue && tenue.jeton === fiche.jeton) return { verdict: "gagne" };
+      if (tenue && tenue.thrown && tenue.tour === fiche.tour) return { verdict: "perdu", gagnant: tenue };
+    }
+  } catch {}
+  return { verdict: "sans-arbitre", raison };
+}
+
+// Nouvelle partie : les réservations de la précédente s'en vont.
+export async function effacerReservations(code) {
+  try { return (await requeteBornee(urlLancers(code), { method: "DELETE" }, 3000)).ok; }
+  catch { return false; }
 }
 
 // ---------- Décor (bande au-dessus du terrain) --------------------
@@ -3120,6 +3221,16 @@ export default function Petanque() {
   const canvasRef = useRef(null);
   const gameRef = useRef(null);
   const replayedRef = useRef(null); // id du dernier lancer déjà animé sur cet appareil
+  // La plus haute version que cet appareil a vue passer, MÊME IGNORÉE
+  // (une annonce reçue pendant un vol, par exemple). Le résultat d'un
+  // lancer se numérote au-dessus : personne ne doit pouvoir l'ignorer.
+  const revVueRef = useRef(0);
+  // Combien d'états venus d'ailleurs cet appareil a adoptés. Un lancer
+  // qui attend encore son verdict s'en sert pour savoir si la partie a
+  // continué sans lui.
+  const etrangersRef = useRef(0);
+  // Le dernier lancer parti de cet appareil (voir `throwBoule`).
+  const dernierVolRef = useRef(null);
   const meIdRef = useRef(null);
   const seenTourneeRef = useRef(0);
   const autoLancerRef = useRef(""); // évite de déclencher deux fois le lancer du timer
@@ -3299,7 +3410,10 @@ export default function Petanque() {
   }, []);
 
   // Rejoue un lancer sur cet appareil (flux entrant, ou bouton « Revoir »)
-  const lancerAnimationReplay = useCallback((g, revoir) => {
+  // `sansAttendre` : le lancer a déjà commencé pour de bon ailleurs (c'est
+  // celui qui a gagné la réservation) — on ne se cale pas sur son top
+  // départ, donné par une horloge qui n'est pas la nôtre.
+  const lancerAnimationReplay = useCallback((g, revoir, sansAttendre) => {
     const cv = canvasRef.current;
     if (!cv || !g.replay || g.phase === "lobby") return;
     const Tg = terrainDe(g);
@@ -3331,8 +3445,12 @@ export default function Petanque() {
         if (g.replay.thrown.kind !== "coch" && pid) {
           prov.mene.left[pid] = Math.max(0, (prov.mene.left[pid] || 0) - 1);
         }
-        figer(bodies, g.rev, nextToPlay(prov) === null, false);
-        rattraper(g.rev);
+        // Rejoué depuis une ANNONCE, le résultat officiel reste à venir : on
+        // l'attend. Rejoué depuis un état qui est déjà un résultat (cet
+        // appareil n'avait pas vu l'annonce, ou regardait le lancer d'un
+        // appareil qui a perdu la boule), il n'y a plus rien à attendre.
+        figer(bodies, g.rev, nextToPlay(prov) === null, !g.enCours);
+        if (g.enCours) rattraper(g.rev);
       }
       refreshRef.current && refreshRef.current();
     };
@@ -3394,7 +3512,7 @@ export default function Petanque() {
     // suite s'il est passé, et on rattrape alors le retard — l'annonce peut
     // avoir traîné sur le réseau. Une horloge décalée ne doit pas pour
     // autant faire attendre dix secondes.
-    const retard = revoir ? 0 : Date.now() - (g.replay.startAt || 0);
+    const retard = revoir || sansAttendre ? 0 : Date.now() - (g.replay.startAt || 0);
     // Comme chez le lanceur : on joue à vitesse normale depuis le début.
     // Un appareil qui reçoit l'annonce tard a du retard sur le lanceur, et
     // le garde ; son résultat n'en est pas moins le même, au bit près.
@@ -3405,8 +3523,25 @@ export default function Petanque() {
 
   // Intégrer un état reçu (par le flux temps réel ou par le sondage de secours)
   const integrer = useCallback((g) => {
-    if (!g || animatingRef.current) return;
-    if (gameRef.current && g.rev <= (gameRef.current.rev || 0)) return;
+    if (!g) return;
+    // On retient la version AVANT de décider si on l'adopte : même ignoré
+    // (un vol est en cours), cet état a existé, et d'autres l'ont adopté.
+    if ((g.rev || 0) > revVueRef.current) revVueRef.current = g.rev;
+    if (animatingRef.current) return;
+    if (gameRef.current && g.rev <= (gameRef.current.rev || 0)) {
+      // LA BASE EST EN RETARD SUR NOUS. Ce qu'elle vient de nous envoyer est
+      // PLUS ANCIEN que le résultat que cet appareil a publié et tient
+      // toujours pour vrai : une écriture partie avant lui est arrivée
+      // après, et l'a recouvert — l'annonce d'un appareil qui a perdu la
+      // boule, restée longtemps sur le réseau. Tous les appareils
+      // l'ignorent, mais la base, elle, resterait dessus, « lancer en
+      // cours », jusqu'au coup suivant. Celui qui tient la boule remet son
+      // résultat en place.
+      const v = dernierVolRef.current;
+      if (v && v.publie && v.publie === gameRef.current && (g.rev || 0) < (v.publie.rev || 0)) ecrireGame(code, v.publie);
+      return;
+    }
+    etrangersRef.current++;
     setGame(g);
     const gelEnCours = gelRef.current;
     if (gelEnCours && g.rev > gelEnCours.rev) { gelEnCours.commit = true; verifierGel(); }
@@ -3414,7 +3549,7 @@ export default function Petanque() {
       replayedRef.current = g.replay.id;
       lancerAnimationReplay(g);
     }
-  }, [lancerAnimationReplay, verifierGel]);
+  }, [lancerAnimationReplay, verifierGel, code]);
 
   const refresh = useCallback(async () => {
     if (!code || animatingRef.current) return;
@@ -3526,6 +3661,28 @@ export default function Petanque() {
       const coup = coupDuBot(g, terrainDe(g), lui);
       throwBoule(turnId, angle, power, mode, false, coup);
     }, 1200);
+  });
+
+  // LE BANC peut déclencher, à l'instant qu'il choisit, le lancer
+  // automatique du tour en cours — exactement l'appel que fait le
+  // chronomètre ci-dessus quand le temps est écoulé. C'est ce qui permet
+  // de faire lancer la même boule par deux appareils à 50 ms d'écart
+  // (lot 6 sexies). `window.BANC` n'existe que dans les pages de banc.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.BANC) return;
+    window.BANC.lancerAuto = () => {
+      const g = gameRef.current;
+      const id = g && g.phase === "playing" ? nextToPlay(g) : null;
+      if (!id) return "personne ne doit jouer";
+      const amax = terrainDe(g).angleMax;
+      const hasardA = Math.round((Math.random() - 0.5) * 1.9 * amax);
+      const hasardP = 25 + Math.round(Math.random() * 75);
+      throwBoule(id, hasardA, hasardP, "point", true);
+      return id;
+    };
+    // ce que CET appareil tient pour vrai : le banc compare les écrans
+    window.BANC.etat = () => gameRef.current;
+    window.BANC.occupe = () => animatingRef.current || !!gelRef.current;
   });
 
   // Passé le délai, l'hôte passe la tournée pour l'équipe qui n'a pas
@@ -3804,6 +3961,11 @@ export default function Petanque() {
   async function start() {
     const base = (await loadGame(code)) || game;
     if (!activeTeams(base).length) { setNotice("Il faut au moins un joueur."); return; }
+    // NOUVELLE PARTIE : les réservations de la précédente s'en vont. On
+    // attend la réponse (trois secondes au plus) AVANT d'ouvrir la partie :
+    // un effacement qui arriverait après le premier lancer emporterait sa
+    // réservation avec lui.
+    await effacerReservations(code);
     await mutate(g => {
       if (activeTeams(g).length < 2) { // une seule équipe : un bot complète une équipe vide, pas d'impasse
         const vide = TEAMS.find(t => !g.players.some(p => p.team === t));
@@ -3819,6 +3981,7 @@ export default function Petanque() {
   }
 
   const resetGame = () => mutate(g => {
+    effacerReservations(code); // la partie est finie : ses réservations aussi
     g.phase = "lobby"; g.scores = { A: 0, B: 0, C: 0 };
     g.drinks = { A: 0, B: 0, C: 0 }; g.tourneePending = null; g.lastTournee = null; g.streak = null;
     g.mene = null; g.winner = null; g.lastResult = null;
@@ -3920,8 +4083,51 @@ export default function Petanque() {
     const annonce = structuredClone(latest);
     annonce.replay = { id: replayMeta.id, startAt: replayMeta.startAt, before: replayMeta.before, thrown };
     annonce.enCours = true; // levé par le commit
-    saveGame(code, annonce);   // sans attendre : rien ne retient le vol
-    MESURE.jalon("annonce envoyée");
+    // LA VERSION D'UNE ANNONCE NE DOIT RIEN À L'HORLOGE : c'est celle du
+    // tapis de départ, plus un. Deux appareils qui annoncent depuis le même
+    // tapis portent donc la même version — celui qui a reçu l'une ignore
+    // l'autre — et le résultat, numéroté au moins deux crans plus haut
+    // (voir `commit`), passe au-dessus des deux, quelle que soit l'heure
+    // que croit avoir chaque téléphone.
+    annonce.rev = (latest.rev || 0) + 1;
+    // CE VOL, et ce qu'il devient. `annule` : il ne compte plus (un autre
+    // appareil a obtenu la boule) — sa boucle s'arrête, il n'écrit plus
+    // rien. `regle` se résout quand son sort est connu : vrai si son
+    // résultat tient, faux s'il est effacé.
+    const precedent = dernierVolRef.current;
+    const vol = { id: replayMeta.id, jeton: (meId || "") + "-" + jetonNeuf(), depart: latest, avant: replayMeta.before,
+                  annule: false, arrete: false, fini: false, suivant: null, vus: 0 };
+    vol.regle = new Promise(r => { vol.regler = ok => { vol.fini = true; r(ok); }; });
+    const fiche = { jeton: vol.jeton, id: replayMeta.id, startAt: replayMeta.startAt, thrown,
+                    pid, par: meId || "", tour: cleDuTour(latest, pid) };
+    // L'ANNONCE ET LA RÉSERVATION PARTENT ENSEMBLE, et rien ne les attend :
+    // le vol est déjà parti sur l'état local. La réservation, c'est la
+    // question posée à Firebase — « suis-je le premier à lancer cette
+    // boule ? ». La réponse arrive pendant le vol.
+    const partir = () => {
+      ecrireGame(code, annonce);   // sans attendre : rien ne retient le vol
+      MESURE.jalon("annonce envoyée");
+      return reserverLancer(code, String(latest.rev || 0), fiche);
+    };
+    // Cas rare : le lancer précédent de CET appareil attend encore son
+    // verdict (le réseau a traîné plus longtemps que son vol), et celui-ci
+    // part du résultat qu'il a laissé à l'écran. On ne retient pas le
+    // joueur pour autant — la boule part — mais on n'écrit rien de ce
+    // lancer tant que le précédent n'est pas réglé : s'il est effacé,
+    // celui-ci l'est aussi.
+    const enchaine = precedent && !precedent.fini && precedent.arrete && !precedent.annule
+      && etrangersRef.current === precedent.vus;
+    if (enchaine) precedent.suivant = vol;
+    dernierVolRef.current = vol;
+    vol.verdict = (enchaine
+      ? precedent.regle.then(tient => (tient && !vol.annule ? partir() : { verdict: "caduc" }))
+      : partir()
+    ).catch(() => ({ verdict: "sans-arbitre", raison: "erreur" }));
+    vol.verdict.then(v => {
+      MESURE.jalon("verdict " + v.verdict);
+      if (v.verdict === "perdu") perdreLancer(vol, v.gagnant);
+      else if (v.verdict === "caduc") { vol.annule = true; if (!vol.fini) vol.regler(false); }
+    });
     // Le canvas peut manquer (écran d'accueil, partie terminée) : le lancer
     // doit aboutir quand même, sinon la partie reste figée sur ce coup.
     const ctx = canvasRef.current ? canvasRef.current.getContext("2d") : null;
@@ -3935,6 +4141,9 @@ export default function Petanque() {
     viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
     let rendu = false, retourImages = 0, accu = 0, temps = 0, premiereImage = 0;
     const loop = () => {
+      // Un autre appareil a obtenu cette boule : ce vol n'existe plus.
+      // `perdreLancer` a déjà pris l'écran pour jouer le sien.
+      if (vol.annule) return;
       try {
         MESURE.debut();
         // LE TEMPS RÉEL. La physique n'avance plus d'un pas par image mais
@@ -3997,7 +4206,7 @@ export default function Petanque() {
           MESURE.part("fusion", tf);
           if (!retourRef.current && !cameraPosee()) lancerRetourCamera();
           tf = MESURE.debutPart();
-          commit(st, bodies, thrown, replayMeta, pid, auto);
+          commit(st, bodies, thrown, replayMeta, pid, auto, vol);
           MESURE.part("commit", tf);
         }
         // Dès que le résultat est posé, c'est la boucle de caméra qui
@@ -4024,7 +4233,7 @@ export default function Petanque() {
     // vol prend la main. L'arrêter plus tôt — à la fin des vérifications,
     // deux millisecondes après le lâcher — rendait l'écran figé qu'on
     // voulait supprimer.
-    const demarrer = () => { MESURE.jalon("top"); arreterElan(); loop(); };
+    const demarrer = () => { if (vol.annule) return; MESURE.jalon("top"); arreterElan(); loop(); };
     if (retard >= 0) demarrer();
     else if (elanRef.current) {
       // l'élan tient l'écran et déclenchera le vol à l'heure dite ; le
@@ -4043,7 +4252,95 @@ export default function Petanque() {
     } else setTimeout(demarrer, -retard);
   }
 
-  async function commit(st, bodies, thrown, replayMeta, pid, auto) {
+  // UN AUTRE APPAREIL A OBTENU CETTE BOULE. Le nôtre n'écrit plus rien pour
+  // ce lancer ; il arrête son vol — ou efface son résultat, si la réponse
+  // est arrivée après l'arrêt — et joue celui du gagnant depuis le début, à
+  // vitesse normale, comme n'importe quel autre appareil. La fiche de
+  // réservation contient le lancer du gagnant : on n'a rien à attendre du
+  // flux, où notre propre annonce a pu recouvrir la sienne.
+  const perdreLancer = (vol, gagnant) => {
+    // Ce vol ne compte plus, ni ceux que cet appareil a construits dessus.
+    for (let x = vol; x; x = x.suivant) x.annule = true;
+    if (!vol.fini) vol.regler(false);
+    arreterElan();
+    botRef.current = "";
+    const depart = vol.depart;
+    const g = structuredClone(depart);
+    g.replay = { id: gagnant.id, startAt: gagnant.startAt, before: vol.avant, thrown: gagnant.thrown };
+    g.enCours = true;
+    // Cet appareil en est au même point que s'il avait reçu l'annonce du
+    // gagnant : la version du tapis de départ, plus un. Les deux annonces
+    // (la sienne, la nôtre) s'ignorent alors d'elles-mêmes ; le résultat,
+    // numéroté plus haut, sera adopté.
+    g.rev = (depart.rev || 0) + 1;
+    replayedRef.current = gagnant.id;
+    gelRef.current = null; setGel(null);   // notre tapis final n'a jamais existé
+    setGame(g);
+    const lui = depart.players.find(p => p.id === gagnant.par);
+    direChrono(`${lui ? lui.name : "Un autre joueur"} a lancé en même temps : c'est son lancer qui compte.`);
+    lancerAnimationReplay(g, false, true);
+  };
+
+  // LA PUBLICATION ATTEND LE VERDICT, pas l'écran. Le plus souvent la
+  // réponse est là bien avant l'arrêt de la boule, et l'état part aussitôt.
+  // Si elle tarde, l'écran et la main sont déjà rendus ; l'écriture part
+  // quand elle arrive. Un perdant n'écrit rien : `perdreLancer` s'en charge.
+  const publierLancer = (vol, etat) => {
+    vol.verdict.then(async (v) => {
+      if (vol.annule || v.verdict === "perdu" || v.verdict === "caduc") return;
+      // Entre l'arrêt et la réponse, cet appareil a adopté un état venu
+      // d'ailleurs : la partie a continué sans ce lancer. On n'écrit pas
+      // par-dessus.
+      if (etrangersRef.current !== vol.vus) {
+        for (let x = vol; x; x = x.suivant) x.annule = true;
+        vol.regler(false);
+        return;
+      }
+      const ok = await ecrireGame(code, etat);
+      vol.regler(true);
+      if (!ok) { setNotice("Échec de synchronisation — le jeu réessaiera."); return; }
+      vol.publie = etat;   // ce que cet appareil a publié (voir `integrer`)
+      for (let tour = 0; tour < 3; tour++) {
+        const frais = await loadGame(code);
+        if (!frais) return;
+        // Les joueurs arrivés PENDANT le lancer : notre état ne les connaît
+        // pas, et on vient de l'écrire par-dessus le leur. On les remet, et
+        // on republie — personne ne perd sa place pour un vol de trois
+        // secondes.
+        const neufs = frais.players.filter(p => !etat.players.some(q => q.id === p.id));
+        if (neufs.length) {
+          const avec = structuredClone(gameRef.current || etat);
+          for (const p of neufs) {
+            if (!avec.players.some(q => q.id === p.id)) {
+              avec.players.push(p);
+              if (avec.mene && avec.mene.left[p.id] === undefined) avec.mene.left[p.id] = 0;
+            }
+          }
+          setGame(avec);
+          saveGame(code, avec);
+          return;
+        }
+        // Firebase détient notre résultat, ou déjà la suite : `integrer`
+        // fait le tri (il ignore ce qu'on a déjà).
+        if ((frais.rev || 0) >= (etat.rev || 0)) { integrer(frais); return; }
+        // FIREBASE EST EN RETARD SUR NOUS : une écriture plus ancienne est
+        // arrivée APRÈS notre résultat et l'a recouvert — l'annonce d'un
+        // appareil qui a perdu la boule, partie avant qu'il le sache et
+        // restée longtemps sur le réseau. Les autres appareils l'ignorent
+        // (sa version est plus basse), mais la base, elle, ne doit pas
+        // rester dessus : c'est nous qui tenons la boule, on remet notre
+        // résultat. Sauf si la partie a continué entre-temps.
+        if (etrangersRef.current !== vol.vus) return;
+        await ecrireGame(code, etat);
+      }
+    });
+  };
+
+  async function commit(st, bodies, thrown, replayMeta, pid, auto, vol) {
+    // Un autre appareil a obtenu cette boule pendant le vol : `perdreLancer`
+    // a déjà pris l'écran, il n'y a rien à poser ni à écrire.
+    if (vol.annule) return;
+    vol.arrete = true;
     MESURE.jalon("arrêt");
     const Ts = terrainDe(st);
     const DEP = departDe(Ts);
@@ -4056,6 +4353,9 @@ export default function Petanque() {
       MESURE.jalon("main rendue");
       botRef.current = ""; // un bot doit pouvoir le relancer
       const encore = structuredClone(st); encore.enCours = false;
+      // Même numérotation que le résultat d'un lancer : au-dessus de
+      // l'annonce, et de tout ce que l'appareil a vu passer.
+      encore.rev = revSuivante((st.rev || 0) + 1, revVueRef.current + 1);
       // LA RÉPLIQUE DU COUP PRÉCÉDENT MEURT ICI. `st` est une copie de
       // l'état reçu : il porte encore la réplique du dernier lancer de la
       // mène d'avant, avec ses boules. Laissée là, elle se rejoue sur tous
@@ -4063,7 +4363,11 @@ export default function Petanque() {
       // boules huit secondes, alors que la place doit être vide. On la
       // coupe : après une relance, il n'y a rien à revoir.
       encore.replay = null;
-      saveGame(code, encore); // le lancer annoncé est abandonné : la table est libre
+      // Posé ici aussi, tout de suite : cet appareil n'a plus à attendre
+      // le retour de sa propre écriture pour savoir que la table est libre.
+      setGame(encore);
+      vol.vus = etrangersRef.current;
+      publierLancer(vol, encore); // le lancer annoncé est abandonné : la table est libre
       setNotice(dCoch < Ts.cochMin ? "Cochonnet trop court — relance-le !" : "Cochonnet trop loin — relance-le !");
       return;
     }
@@ -4112,45 +4416,25 @@ export default function Petanque() {
     }
     // RIEN N'ATTEND LE RÉSEAU, NI AU DÉBUT NI À LA FIN DU LANCER. L'état
     // est posé à l'écran et la main rendue tout de suite ; la publication
-    // part dans la foulée, sans qu'on l'attende. La relecture — celle qui
-    // récupère les joueurs arrivés pendant le vol et qui départage deux
-    // appareils ayant lancé la même boule — se fait APRÈS, et ne retient
-    // plus une seule image.
+    // part dans la foulée — dès que Firebase a dit que la boule était bien
+    // à nous, ce qui est presque toujours déjà fait (voir `publierLancer`).
+    // La relecture — celle qui récupère les joueurs arrivés pendant le
+    // vol — se fait APRÈS, et ne retient plus une seule image.
+    //
+    // LA VERSION DU RÉSULTAT se fixe ici, sur l'appareil, même si
+    // l'écriture attend : au moins deux crans au-dessus du tapis de départ
+    // (donc au-dessus de TOUTE annonce partie de ce tapis, la nôtre comme
+    // celle d'un appareil qui a perdu la boule), et au-dessus de tout ce
+    // que l'appareil a vu passer pendant le vol. Aucun appareil ne peut
+    // ignorer le résultat du gagnant.
+    st.rev = revSuivante((st.rev || 0) + 1, revVueRef.current + 1);
     if (finMene) figer(bodies, st.rev, true, true); // on laisse voir le tapis final
     setGame(st);
     poserAnimating(false);
     randomizeAim();
     MESURE.jalon("main rendue");
-    const publie = saveGame(code, st).catch(() => false);
-    publie.then(async (ok) => {
-      if (!ok) { setNotice("Échec de synchronisation — le jeu réessaiera."); return; }
-      const frais = await loadGame(code);
-      if (!frais) return;
-      // Les joueurs arrivés PENDANT le lancer : notre état ne les connaît
-      // pas, et on vient de l'écrire par-dessus le leur. On les remet, et
-      // on republie — personne ne perd sa place pour un vol de trois
-      // secondes.
-      const neufs = frais.players.filter(p => !st.players.some(q => q.id === p.id));
-      if (neufs.length) {
-        const avec = structuredClone(gameRef.current || st);
-        for (const p of neufs) {
-          if (!avec.players.some(q => q.id === p.id)) {
-            avec.players.push(p);
-            if (avec.mene && avec.mene.left[p.id] === undefined) avec.mene.left[p.id] = 0;
-          }
-        }
-        setGame(avec);
-        saveGame(code, avec);
-        return;
-      }
-      // DEUX APPAREILS ONT LANCÉ LA MÊME BOULE. Chacun a écrit l'état
-      // ENTIER, construit sur le même tapis de départ : la dernière
-      // écriture l'emporte, et elle ne contient qu'une boule de plus et
-      // qu'un décompte de moins — rien ne s'additionne. Il reste à adopter
-      // ce que Firebase détient pour que les deux écrans finissent pareil ;
-      // `integrer` rejouera au passage le lancer qu'on n'a pas vu.
-      if ((frais.rev || 0) > (st.rev || 0)) integrer(frais);
-    });
+    vol.vus = etrangersRef.current;
+    publierLancer(vol, st);
   }
 
   // Partager le lien de la partie : la feuille de partage du téléphone si
@@ -4179,6 +4463,7 @@ export default function Petanque() {
     tenantRef.current = { mene: null, team: null };
     gelRef.current = null; setGel(null);
     replayedRef.current = null; meneTracesRef.current = -1;
+    dernierVolRef.current = null; revVueRef.current = 0; // rien ne suit non plus côté lancers
     setNotice(""); setGame(null); setMeId(null);
     setScreen("entry");
   };

@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Banc des lancers concurrents — pétanque</title>
+<style>
+  @font-face { font-family: 'Alfa Slab One'; font-weight: 400; font-display: swap; src: url('fonts/AlfaSlabOne-400-latin.woff2') format('woff2'); }
+  @font-face { font-family: 'Oswald'; font-weight: 500 700; font-display: swap; src: url('fonts/Oswald-latin.woff2') format('woff2'); }
+  html, body { margin: 0; padding: 0; background: #232919; }
+  body.client { height: 100%; overflow: hidden; }
+  html.client { height: 100%; }
+  body.pilote { font-family: 'Oswald', -apple-system, 'Helvetica Neue', sans-serif; color: #f2ecdc; padding: 14px; }
+  h1 { font: 400 22px 'Alfa Slab One', Georgia, serif; margin: 0 0 4px; letter-spacing: .5px; }
+  h2 { font-size: 15px; letter-spacing: 1.5px; margin: 22px 0 8px; text-transform: uppercase; color: #f0c648; }
+  p { margin: 4px 0 10px; max-width: 760px; line-height: 1.45; font-family: -apple-system, 'Helvetica Neue', sans-serif; font-size: 14px; }
+  button { font: 600 15px 'Oswald', sans-serif; letter-spacing: 1px; padding: 10px 16px; margin: 0 8px 8px 0;
+    background: #f0c648; color: #1c2a3a; border: 2px solid #1c2a3a; box-shadow: 3px 3px 0 #11150c; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  table { border-collapse: collapse; font: 13px -apple-system, 'Helvetica Neue', sans-serif; margin: 6px 0 12px; }
+  th, td { border: 1px solid #5a6048; padding: 5px 9px; text-align: left; vertical-align: top; }
+  th { background: #2f3722; font-weight: 600; }
+  .ok { color: #9be07f; font-weight: 600; } .ko { color: #ff8f7a; font-weight: 600; } .gris { color: #b9b59f; }
+  pre { font: 12px ui-monospace, Menlo, monospace; background: #1a1f12; padding: 10px; overflow: auto; max-width: 1220px; white-space: pre-wrap; }
+  .rangee { display: flex; gap: 10px; flex-wrap: wrap; }
+  .clientCadre { display: flex; flex-direction: column; gap: 4px; }
+  .clientNom { font-size: 13px; letter-spacing: 1.5px; text-align: center; }
+  iframe { width: 390px; height: 844px; border: 2px solid #f2ecdc; background: #232919; }
+  #etat { font-size: 14px; letter-spacing: 1px; margin: 6px 0; min-height: 20px; }
+</style>
+</head>
+<body>
+<script>
+// BANC DES LANCERS CONCURRENTS (lot 6 sexies).
+//
+// Une seule page, deux rôles :
+//   - sans `?client=` : le PILOTE. Il ouvre trois cadres (A, B et un
+//     troisième, C, qui regarde), leur fait lancer la même boule à 50 ms
+//     d'écart, et compare ce que chacun tient pour vrai avec ce que la
+//     base détient. Il porte aussi la vérification préalable : une
+//     écriture conditionnelle (`if-match`) passe-t-elle depuis CE navigateur ?
+//   - avec `?client=a|b|c` : un CLIENT, c'est-à-dire le jeu, dont le réseau
+//     passe par ce banc : une latence par client, une horloge décalée par
+//     client, et au choix la base du banc ou la vraie.
+//
+// La base du banc vit dans la page du pilote. Elle fait ce que fait
+// Firebase et que la mémoire locale du banc de visée ne faisait pas :
+// elle sert les écritures DANS L'ORDRE OÙ ELLES ARRIVENT, elle sait
+// refuser une écriture conditionnelle, et elle pousse chaque changement
+// à tous les clients par un flux. Son journal donne l'ordre d'arrivée.
+const PARAMS = new URLSearchParams(location.search);
+const ROLE = PARAMS.get("client");
+const DB = "https://petanque-a12e0-default-rtdb.europe-west1.firebasedatabase.app";
+document.documentElement.className = document.body.className = ROLE ? "client" : "pilote";
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+</script>
+
+<!-- ===================================================================
+     LE CLIENT : le jeu, avec son réseau sous la main du banc
+     =================================================================== -->
+<script>
+if (ROLE) {
+  document.write('<div id="root"></div>');
+  const pilote = window.parent;
+  const VRAIE = PARAMS.get("base") === "vraie";
+  // Ce que le pilote règle, cadre par cadre, en cours de route.
+  window.BANC = {
+    role: ROLE,
+    latence: +(PARAMS.get("latence") || 0),   // ms ajoutées à chaque lecture, écriture, et à chaque message du flux
+    journal: [],                              // les requêtes de CE client : départ, réponse, statut
+    t0: performance.now(),
+  };
+  window.PETANQUE_APP = true;
+
+  // L'HORLOGE DE CE CLIENT. `?horloge=2000` : ce téléphone se croit deux
+  // secondes en avance. Seul `Date.now` bouge — c'est lui qui date les
+  // versions ; les animations lisent `performance.now`, qu'on laisse.
+  {
+    const vrai = Date.now.bind(Date);
+    BANC.decalage = +(PARAMS.get("horloge") || 0);
+    Date.now = () => vrai() + BANC.decalage;
+    BANC.vraiNow = vrai;
+  }
+
+  const chemin = url => decodeURIComponent(String(url).split("firebasedatabase.app/")[1].split(".json")[0]);
+  const vraiFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (!u.includes("firebasedatabase.app")) return vraiFetch(url, opts);
+    const methode = (opts.method || "GET").toUpperCase();
+    const conditionnelle = !!(opts.headers && opts.headers["if-match"]);
+    const ligne = { depart: Math.round(BANC.vraiNow()), methode, chemin: chemin(u), conditionnelle };
+    if (methode === "PUT" && !conditionnelle) {
+      try { const b = JSON.parse(opts.body); ligne.rev = b.rev; ligne.enCours = !!b.enCours; ligne.replique = b.replay ? b.replay.id : null; } catch {}
+    }
+    BANC.journal.push(ligne);
+    // La latence : le temps que la requête met à ARRIVER à la base. La
+    // réservation peut avoir la sienne : l'annonce et la réservation d'un
+    // même appareil partent ensemble, mais rien ne dit qu'elles arrivent
+    // ensemble.
+    const lat = conditionnelle && BANC.latenceReservation != null ? BANC.latenceReservation : BANC.latence;
+    if (lat) await attendre(lat);
+    let rep;
+    if (VRAIE) {
+      rep = await vraiFetch(url, opts);
+    } else {
+      const r = pilote.BASE.requete(ROLE, methode, ligne.chemin, opts.body, conditionnelle);
+      rep = { ok: r.statut >= 200 && r.statut < 300, status: r.statut, json: async () => r.valeur };
+    }
+    ligne.reponse = Math.round(BANC.vraiNow()); ligne.statut = rep.status;
+    return rep;
+  };
+
+  // LE FLUX TEMPS RÉEL. Sur la base du banc : un abonnement auprès du
+  // pilote. Sur la vraie : le vrai EventSource. Dans les deux cas, chaque
+  // message est retardé de la latence du client.
+  const VraiFlux = window.EventSource;
+  window.EventSource = class {
+    constructor(url) {
+      this.ecoutes = {}; this.ferme = false;
+      const livrer = (type, data) => setTimeout(() => {
+        if (this.ferme) return;
+        for (const f of this.ecoutes[type] || []) { try { f({ data }); } catch {} }
+      }, BANC.latence);
+      if (VRAIE) {
+        this.vrai = new VraiFlux(url);
+        for (const type of ["put", "patch"]) this.vrai.addEventListener(type, e => livrer(type, e.data));
+      } else {
+        const c = chemin(url);
+        this.desabonner = pilote.BASE.abonner(c, v => livrer("put", JSON.stringify({ path: "/", data: v })));
+      }
+    }
+    addEventListener(type, f) { (this.ecoutes[type] = this.ecoutes[type] || []).push(f); }
+    removeEventListener() {}
+    close() { this.ferme = true; if (this.vrai) this.vrai.close(); if (this.desabonner) this.desabonner(); }
+  };
+
+  // --- piloter le jeu, comme un joueur le ferait -----------------------
+  const boutons = () => Array.from(document.querySelectorAll("button"));
+  const bouton = t => boutons().find(x => (x.textContent || "").includes(t));
+  BANC.pret = () => !!document.querySelector("#nom");
+  BANC.entrer = async nom => {
+    const champ = document.querySelector("#nom");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(champ, nom);
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    await attendre(120);
+    (bouton("REJOINDRE LA PARTIE") || bouton("CRÉER UNE PARTIE")).click();
+  };
+  BANC.demarrer = () => { const b = bouton("LANCER LA PARTIE"); if (b) b.click(); return !!b; };
+  BANC.passerAide = async () => {
+    for (let i = 0; i < 6; i++) { const b = bouton("ALLEZ, ON JOUE") || bouton("SUIVANT"); if (!b) break; b.click(); await attendre(150); }
+  };
+  // Le lancer automatique du tour en cours, avec un hasard fixé : deux
+  // exécutions du banc donnent les mêmes lancers.
+  BANC.lancer = hasard => {
+    const vrai = Math.random;
+    Math.random = () => hasard;
+    try { return BANC.lancerAuto ? BANC.lancerAuto() : "ce jeu n'a pas le crochet du banc"; }
+    finally { Math.random = vrai; }
+  };
+  BANC.textes = () => [...new Set(Array.from(document.querySelectorAll("div"))
+    .map(x => x.textContent.trim()).filter(t => t && t.length < 90))];
+
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"><\/script>');
+  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"><\/script>');
+  document.write('<script src="' + (PARAMS.get("app") || "app.js") + '?' + Date.now() + '"><\/script>');
+}
+</script>
+
+<!-- ===================================================================
+     LE PILOTE
+     =================================================================== -->
+<script>
+if (!ROLE) {
+  document.write(`
+  <h1>Deux appareils lancent la même boule</h1>
+  <p>Lot 6 sexies. C'est Firebase qui dit qui a lancé le premier : au lâcher, chaque appareil réserve la boule par une écriture qui ne passe que si la place est vide. Cette page vérifie les deux moitiés de l'affaire.</p>
+
+  <h2>1. La réservation passe-t-elle depuis ce navigateur ?</h2>
+  <p>Sur la vraie base. Quatre requêtes à une place d'essai, effacée ensuite : une écriture conditionnelle sur une place vide (attendu : acceptée), la même une seconde fois (attendu : refusée, avec la fiche en place lisible), une lecture, un effacement. À ouvrir dans Chrome, et dans Safari sur iPhone.</p>
+  <button id="btVerif">Vérifier la réservation</button>
+  <div id="verif"></div>
+
+  <h2>2. Les lancers concurrents</h2>
+  <p>Trois clients : A (réseau lent), B (réseau rapide) et C, qui regarde. A et B lancent la même boule à 50 ms d'écart, dans un sens puis dans l'autre, puis de nouveau avec l'horloge de B avancée de 2 s. À la fin, A, B, C et la base doivent détenir le même état : une seule boule de plus, un seul décompte de moins. Cinq cas de plus vont chercher les coins : refus arrivé après l'arrêt, latences égales, annonces dans le désordre, cochonnet.</p>
+  <button id="btLocale">Lancer sur la base du banc</button>
+  <button id="btVraie">Lancer sur la vraie base</button>
+  <div id="etat"></div>
+  <div id="resultats"></div>
+  <div class="rangee">
+    <div class="clientCadre"><div class="clientNom" id="nomA">CLIENT A</div><iframe id="a"></iframe></div>
+    <div class="clientCadre"><div class="clientNom" id="nomB">CLIENT B</div><iframe id="b"></iframe></div>
+    <div class="clientCadre"><div class="clientNom" id="nomC">CLIENT C — il regarde</div><iframe id="c"></iframe></div>
+  </div>
+  <h2>Journal du dernier cas</h2>
+  <pre id="journal"></pre>`);
+
+  const $ = id => document.getElementById(id);
+  const cadre = id => $(id).contentWindow;
+  const dire = t => { $("etat").textContent = t; };
+
+  // ---------- la base du banc ----------------------------------------
+  window.BASE = (() => {
+    let donnees = new Map(), abonnes = new Map(), journal = [], t0 = performance.now();
+    const pousser = c => { for (const f of abonnes.get(c) || []) f(donnees.has(c) ? JSON.parse(donnees.get(c)) : null); };
+    return {
+      vider() { donnees = new Map(); journal = []; t0 = performance.now(); },
+      journal: () => journal.slice(),
+      lire: c => (donnees.has(c) ? JSON.parse(donnees.get(c)) : null),
+      abonner(c, f) {
+        if (!abonnes.has(c)) abonnes.set(c, new Set());
+        abonnes.get(c).add(f);
+        f(donnees.has(c) ? JSON.parse(donnees.get(c)) : null);   // Firebase envoie l'état en place à l'ouverture
+        return () => abonnes.get(c).delete(f);
+      },
+      // Une requête ARRIVE : c'est ici, et seulement ici, que se décide
+      // qui est le premier.
+      requete(qui, methode, c, corps, conditionnelle) {
+        const ligne = { t: Math.round(performance.now() - t0), qui, methode, chemin: c };
+        journal.push(ligne);
+        if (methode === "GET") { ligne.quoi = "lecture"; return { statut: 200, valeur: donnees.has(c) ? JSON.parse(donnees.get(c)) : null }; }
+        if (methode === "DELETE") {
+          for (const k of Array.from(donnees.keys())) if (k === c || k.startsWith(c + "/")) donnees.delete(k);
+          ligne.quoi = "effacement"; pousser(c);
+          return { statut: 200, valeur: null };
+        }
+        if (methode === "PUT") {
+          if (conditionnelle) {
+            if (donnees.has(c)) { ligne.quoi = "réservation REFUSÉE (412)"; return { statut: 412, valeur: JSON.parse(donnees.get(c)) }; }
+            donnees.set(c, corps); ligne.quoi = "réservation OBTENUE";
+            return { statut: 200, valeur: JSON.parse(corps) };
+          }
+          donnees.set(c, corps);
+          try {
+            const b = JSON.parse(corps);
+            ligne.rev = b.rev; ligne.replique = b.replay ? b.replay.id : null;
+            ligne.quoi = b.enCours ? "annonce" : b.phase === "playing" ? "état (sans lancer en cours)" : "état";
+          } catch {}
+          pousser(c);
+          return { statut: 200, valeur: JSON.parse(corps) };
+        }
+        return { statut: 405, valeur: null };
+      },
+    };
+  })();
+
+  // ---------- 1. la vérification sur la vraie base ---------------------
+  async function verifier() {
+    $("btVerif").disabled = true;
+    const lignes = [];
+    const code = "BANC-VERIF-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    const place = `${DB}/petanque-lancers/${code}/1.json`;
+    const essai = async (nom, attendu, faire) => {
+      const l = { nom, attendu };
+      try {
+        const r = await faire();
+        l.statut = r.status;
+        try { l.corps = JSON.stringify(await r.json()); } catch { l.corps = "(illisible)"; }
+      } catch (e) { l.statut = "échec"; l.corps = String(e && e.message || e); }
+      lignes.push(l); return l;
+    };
+    const ecrire = jeton => fetch(place, { method: "PUT",
+      headers: { "Content-Type": "application/json", "if-match": "null_etag" },
+      body: JSON.stringify({ jeton, essai: true }) });
+    const un = await essai("écriture conditionnelle, place vide", "200", () => ecrire("premier"));
+    const deux = await essai("la même, place prise", "412 + la fiche « premier »", () => ecrire("second"));
+    const trois = await essai("lecture de la place", "200 + la fiche « premier »", () => fetch(place));
+    const quatre = await essai("effacement de la partie d'essai", "200", () => fetch(`${DB}/petanque-lancers/${code}.json`, { method: "DELETE" }));
+    const cinq = await essai("lecture après effacement", "200 + null", () => fetch(place));
+    const bon = un.statut === 200 && deux.statut === 412 && /premier/.test(deux.corps || "")
+      && trois.statut === 200 && /premier/.test(trois.corps || "") && quatre.statut === 200 && cinq.corps === "null";
+    window.VERIF = { bon, lignes, navigateur: navigator.userAgent };
+    $("verif").innerHTML = `<table><tr><th>Requête</th><th>Attendu</th><th>Statut</th><th>Réponse</th></tr>` +
+      lignes.map(l => `<tr><td>${l.nom}</td><td>${l.attendu}</td><td>${l.statut}</td><td>${(l.corps || "").slice(0, 80)}</td></tr>`).join("") +
+      `</table><p class="${bon ? "ok" : "ko"}">${bon
+        ? "La réservation fonctionne depuis ce navigateur."
+        : "La réservation NE fonctionne PAS depuis ce navigateur : le jeu se comporterait comme avant le lot (pas d'arbitre)."}</p>
+      <p class="gris">${navigator.userAgent}</p>`;
+    $("btVerif").disabled = false;
+    return window.VERIF;
+  }
+  $("btVerif").onclick = verifier;
+  window.verifier = verifier;
+
+  // ---------- 2. les lancers concurrents ------------------------------
+  // Ce que chacun tient pour vrai, réduit à ce qui doit être pareil partout.
+  const resume = st => st && st.mene ? {
+    rev: st.rev, enCours: !!st.enCours, replique: st.replay ? st.replay.id : null, mene: st.mene.num,
+    cochonnet: st.mene.cochonnet ? [+st.mene.cochonnet.x.toFixed(3), +st.mene.cochonnet.y.toFixed(3)] : null,
+    boules: (st.mene.boules || []).map(b => [+b.x.toFixed(3), +b.y.toFixed(3), b.team, b.dead ? 1 : 0]),
+    reste: Object.values(st.mene.left || {}).reduce((a, b) => a + b, 0),
+  } : null;
+  const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // Le hasard du lancer automatique, fixé : deux exécutions du banc
+  // donnent les mêmes lancers. Le cochonnet tombe à 9 m (0,30 : en jeu) ou
+  // à 10,5 m (0,45 : trop loin, à relancer) ; les deux boules rivales à
+  // 9,1 m et 9,4 m — deux lancers différents, de durées voisines (2,8 s).
+  const BOULES = { a: 0.40, b: 0.44 };
+  const HASARD_COCHONNET = [0.30, 0.34, 0.26];
+  const CAS = [
+    // Les quatre cas de la mission.
+    { nom: "A lance, B 50 ms après",                     premier: "a", latences: { a: 800, b: 50 } },
+    { nom: "B lance, A 50 ms après",                     premier: "b", latences: { a: 800, b: 50 } },
+    { nom: "A lance, B 50 ms après · horloge de B +2 s", premier: "a", latences: { a: 800, b: 50 }, horlogeB: 2000 },
+    { nom: "B lance, A 50 ms après · horloge de B +2 s", premier: "b", latences: { a: 800, b: 50 }, horlogeB: 2000 },
+    // Et ceux que la mission ne demandait pas.
+    // Le refus n'arrive qu'APRÈS l'arrêt de la boule (réseau plus lent que
+    // le vol) : A a déjà posé son résultat à l'écran, et son annonce
+    // arrive à la base après le résultat de B.
+    { nom: "Le refus arrive après l'arrêt (A à 3,5 s)",  premier: "a", latences: { a: 3500, b: 50 } },
+    // Le témoin : à latences égales, le premier à lancer l'emporte.
+    { nom: "Latences égales (50 ms) : le premier gagne", premier: "a", latences: { a: 50, b: 50 } },
+    // L'annonce du perdant arrive AVANT celle du gagnant : C commence par
+    // regarder le mauvais lancer.
+    { nom: "L'annonce du perdant arrive la première",    premier: "a", latences: { a: 20, b: 50 }, latenceReservation: { a: 400 } },
+    // Le cochonnet, lancé par deux appareils : le gagnant le met en jeu…
+    { nom: "Cochonnet : le gagnant le met en jeu",       premier: "a", latences: { a: 800, b: 50 }, cochonnet: { a: 0.45, b: 0.30 }, attendu: "cochonnet" },
+    // … ou le rate, alors que le perdant l'avait réussi : il faut relancer.
+    { nom: "Cochonnet : le gagnant le rate, on relance", premier: "a", latences: { a: 3500, b: 50 }, cochonnet: { a: 0.30, b: 0.45 }, attendu: "relance" },
+  ];
+
+  async function jusqua(test, max, pas = 60) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < max) { try { const v = await test(); if (v) return v; } catch {} await attendre(pas); }
+    return null;
+  }
+
+  async function jouerCas(cas, vraie, app) {
+    const code = "BANC" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    const lire = vraie
+      ? async () => (await (await fetch(`${DB}/petanque/${code}.json`)).json())
+      : async () => BASE.lire("petanque/" + code);
+    if (!vraie) BASE.vider();
+    const sortie = { cas: cas.nom, code, base: vraie ? "vraie" : "banc" };
+    // Les trois cadres. L'horloge de B est décalée dès le chargement.
+    for (const id of ["a", "b", "c"]) {
+      const q = new URLSearchParams({ client: id, partie: code, latence: 0 });
+      if (vraie) q.set("base", "vraie");
+      if (id === "b" && cas.horlogeB) q.set("horloge", cas.horlogeB);
+      if (app) q.set("app", app);
+      $(id).src = "banc-concurrents.html?" + q;
+    }
+    $("nomA").textContent = `CLIENT A — latence ${cas.latences.a} ms`;
+    $("nomB").textContent = `CLIENT B — latence ${cas.latences.b} ms` + (cas.horlogeB ? ` · horloge +${cas.horlogeB / 1000} s` : "");
+    dire(`${cas.nom} : mise en place…`);
+    const tous = ["a", "b", "c"].map(cadre);
+    // (le cadre garde sa fenêtre d'un chargement à l'autre : on s'assure que
+    // c'est bien la page de CETTE partie qui répond, pas la précédente)
+    if (!await jusqua(() => tous.every(w => w.location.search.includes(code) && w.BANC && w.BANC.pret && w.BANC.pret()), 25000))
+      return { ...sortie, erreur: "le jeu ne s'est pas chargé" };
+    // Trois joueurs, l'un après l'autre : chaque entrée relit puis réécrit la partie.
+    const noms = { a: "Marius", b: "Fanny", c: "Honorine" };
+    for (const [i, id] of ["a", "b", "c"].entries()) {
+      await cadre(id).BANC.entrer(noms[id]);
+      if (!await jusqua(async () => { const st = await lire(); return st && st.players && st.players.length === i + 1; }, 15000))
+        return { ...sortie, erreur: noms[id] + " n'est pas entré" };
+      await attendre(250);
+    }
+    if (!await jusqua(() => cadre("a").BANC.demarrer(), 8000)) return { ...sortie, erreur: "pas de bouton pour lancer la partie" };
+    if (!await jusqua(() => tous.every(w => w.BANC.etat && w.BANC.etat() && w.BANC.etat().phase === "playing"), 15000))
+      return { ...sortie, erreur: "la partie n'a pas démarré partout" };
+    for (const w of tous) await w.BANC.passerAide();
+    const calme = async () => {
+      const st = await lire();
+      return st && !st.enCours && tous.every(w => !w.BANC.occupe()) && tous.every(w => pareil(resume(w.BANC.etat()), resume(st))) ? st : null;
+    };
+    const hasard = cas.cochonnet || BOULES;
+    let avant;
+    if (cas.cochonnet) {
+      // Le duel porte sur le cochonnet lui-même : on attend seulement que
+      // les trois écrans soient d'accord.
+      avant = await jusqua(calme, 20000);
+      if (!avant) return { ...sortie, erreur: "les écrans ne se sont pas accordés au départ" };
+    } else {
+      // Le cochonnet d'abord, lancé par C seul, jusqu'à ce qu'il soit en jeu.
+      dire(`${cas.nom} : le cochonnet…`);
+      for (const h of HASARD_COCHONNET) {
+        const st = await jusqua(calme, 20000);
+        if (!st) return { ...sortie, erreur: "les écrans ne se sont pas accordés avant le cochonnet" };
+        if (st.mene.cochonnet) break;
+        cadre("c").BANC.lancer(h);
+        await attendre(900);
+      }
+      avant = await jusqua(async () => { const st = await calme(); return st && st.mene.cochonnet ? st : null; }, 25000);
+      if (!avant) return { ...sortie, erreur: "le cochonnet n'a pas été mis en jeu" };
+    }
+    // LE DUEL. Les latences du cas, puis les deux lâchers à 50 ms d'écart.
+    for (const id of ["a", "b"]) {
+      cadre(id).BANC.latence = cas.latences[id]; cadre(id).BANC.journal.length = 0;
+      cadre(id).BANC.latenceReservation = cas.latenceReservation && cas.latenceReservation[id] != null ? cas.latenceReservation[id] : null;
+    }
+    cadre("c").BANC.journal.length = 0;
+    const vusParC = new Set();   // les lancers que C a regardés, dans l'ordre
+    const second = cas.premier === "a" ? "b" : "a";
+    dire(`${cas.nom} : ${cas.premier.toUpperCase()} lance, ${second.toUpperCase()} 50 ms après…`);
+    const messages = new Set();
+    const guet = setInterval(() => {
+      for (const id of ["a", "b", "c"]) for (const t of cadre(id).BANC.textes())
+        if (t.includes("a lancé en même temps")) messages.add(id.toUpperCase() + " : " + t);
+      const stC = cadre("c").BANC.etat();
+      if (stC && stC.replay && stC.replay.id !== (avant.replay && avant.replay.id)) vusParC.add(stC.replay.id);
+    }, 60);
+    const t0 = performance.now();
+    const lache = {};
+    lache[cas.premier] = Math.round(performance.now() - t0); cadre(cas.premier).BANC.lancer(hasard[cas.premier]);
+    await attendre(50);
+    lache[second] = Math.round(performance.now() - t0); cadre(second).BANC.lancer(hasard[second]);
+    // Attendre que tout soit retombé : plus de lancer en cours, plus
+    // d'animation, plus d'écriture en route.
+    await attendre(2500);
+    const fin = await jusqua(async () => {
+      const st = await lire();
+      if (!st || st.enCours || !tous.every(w => !w.BANC.occupe())) return null;
+      const r = JSON.stringify(resume(st)); await attendre(1500);          // … et que ça ne bouge plus
+      const st2 = await lire();
+      return st2 && JSON.stringify(resume(st2)) === r && tous.every(w => !w.BANC.occupe()) ? st2 : null;
+    }, 40000, 200);
+    clearInterval(guet);
+    const base = resume(fin || await lire());
+    const ecrans = Object.fromEntries(["a", "b", "c"].map(id => [id, resume(cadre(id).BANC.etat())]));
+    const reservations = Object.fromEntries(["a", "b"].map(id => {
+      const l = cadre(id).BANC.journal.find(x => x.conditionnelle);
+      return [id, l ? { statut: l.statut, apres: l.reponse - l.depart } : null];
+    }));
+    const av = resume(avant);
+    const gagnant = ["a", "b"].find(id => reservations[id] && reservations[id].statut === 200) || null;
+    const attendu = cas.attendu || "boule";
+    // Ce qui doit être vrai à la fin, selon ce que le duel disputait.
+    const criteres = { "A, B, C = la base": !!base && ["a", "b", "c"].every(id => pareil(ecrans[id], base)),
+                       "plus rien en cours": !!base && !base.enCours,
+                       "une seule réservation obtenue": ["a", "b"].filter(id => reservations[id] && reservations[id].statut === 200).length === 1 };
+    if (attendu === "boule") {
+      criteres["une boule de plus"] = !!base && base.boules.length === av.boules.length + 1;
+      criteres["un décompte de moins"] = !!base && base.reste === av.reste - 1;
+    } else {
+      criteres[attendu === "cochonnet" ? "le cochonnet est en jeu" : "le cochonnet est à relancer"] = !!base && (attendu === "cochonnet") === !!base.cochonnet;
+      criteres["aucune boule, aucun décompte"] = !!base && base.boules.length === 0 && base.reste === av.reste;
+    }
+    Object.assign(sortie, {
+      lache, reservations, gagnant, avant: av, base, ecrans, messages: Array.from(messages), criteres,
+      vusParC: Array.from(vusParC),
+      dureeMs: Math.round(performance.now() - t0),
+      arrivees: vraie ? null : BASE.journal().filter(l => (l.quoi || "").match(/annonce|réservation|état/)),
+      requetes: Object.fromEntries(["a", "b", "c"].map(id => [id, cadre(id).BANC.journal.slice()])),
+    });
+    sortie.reussi = Object.values(criteres).every(Boolean);
+    // La partie d'essai ne reste pas dans la vraie base.
+    if (vraie) {
+      for (const id of ["a", "b", "c"]) $(id).src = "about:blank";
+      await attendre(300);
+      await fetch(`${DB}/petanque/${code}.json`, { method: "DELETE" }).catch(() => {});
+      await fetch(`${DB}/petanque-lancers/${code}.json`, { method: "DELETE" }).catch(() => {});
+    }
+    return sortie;
+  }
+
+  function afficher(res) {
+    const qui = r => !r.reservations ? "" : ["a", "b"].map(id => {
+      const x = r.reservations[id];
+      return `${id.toUpperCase()} : ${!x ? "aucune" : x.statut === 200 ? "obtenue" : x.statut === 412 ? "refusée" : x.statut}${x ? " (" + x.apres + " ms)" : ""}`;
+    }).join("<br>");
+    $("resultats").innerHTML = `<table><tr><th>Cas</th><th>Réservation</th><th>À la fin</th><th>Mot à l'écran</th><th></th></tr>` +
+      res.map(r => r.erreur
+        ? `<tr><td>${r.cas}</td><td colspan="4" class="ko">${r.erreur}</td></tr>`
+        : `<tr><td>${r.cas}</td><td>${qui(r)}</td><td>${Object.entries(r.criteres).map(([k, v]) => `<span class="${v ? "ok" : "ko"}">${v ? "✓" : "✗"} ${k}</span>`).join("<br>")}</td><td>${r.messages.join("<br>") || "—"}</td><td>${r.reussi ? '<span class="ok">RÉUSSI</span>' : '<span class="ko">ÉCHEC</span>'}</td></tr>`).join("") + `</table>`;
+    const d = res[res.length - 1];
+    if (d && !d.erreur) $("journal").textContent =
+      (d.arrivees ? "ARRIVÉES À LA BASE (ms depuis la mise en place)\n" + d.arrivees.map(l => `${String(l.t).padStart(6)}  ${l.qui.toUpperCase()}  ${l.quoi}${l.rev ? "  rev " + l.rev : ""}${l.replique ? "  réplique " + l.replique : ""}`).join("\n") + "\n\n" : "") +
+      "ÉTAT FINAL\n" + ["base", "a", "b", "c"].map(k => k.padEnd(5) + JSON.stringify(k === "base" ? d.base : d.ecrans[k])).join("\n");
+  }
+
+  window.RESULTATS = null;
+  async function toutJouer(vraie, app, lesquels) {
+    $("btLocale").disabled = $("btVraie").disabled = true;
+    const res = [];
+    window.RESULTATS = { fini: false, cas: res };
+    for (const [i, cas] of CAS.entries()) {
+      if (lesquels && !lesquels.includes(i + 1)) continue;
+      let r;
+      try { r = await jouerCas(cas, vraie, app); } catch (e) { r = { cas: cas.nom, erreur: String(e && e.stack || e) }; }
+      res.push(r); afficher(res);
+    }
+    const bons = res.filter(r => r.reussi).length;
+    dire(`Terminé : ${bons} cas sur ${res.length} réussis.`);
+    window.RESULTATS.fini = true;
+    $("btLocale").disabled = $("btVraie").disabled = false;
+    return res;
+  }
+  window.toutJouer = toutJouer;
+  $("btLocale").onclick = () => toutJouer(false, PARAMS.get("app"));
+  $("btVraie").onclick = () => toutJouer(true, PARAMS.get("app"));
+  // `?auto=banc` ou `?auto=vraie` : la page se lance toute seule.
+  // `?cas=1,3` n'en joue que certains ; `?app=…` charge un autre jeu compilé.
+  if (PARAMS.get("auto")) {
+    const lesquels = PARAMS.get("cas") ? PARAMS.get("cas").split(",").map(Number) : null;
+    addEventListener("load", () => toutJouer(PARAMS.get("auto") === "vraie", PARAMS.get("app"), lesquels));
+  }
+}
+</script>
+</body>
+</html>
