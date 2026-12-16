@@ -561,6 +561,38 @@ Même situation, captures `captures/proto-*.png` et `captures/jeu-*.png`, **les 
 - **La hauteur de la boule en vol est reconstruite**, pas transportée : le moteur ne porte pas de hauteur et le lot 1 interdit d'ajouter un champ à l'état partagé. On la déduit de la distance déjà parcourue, de ce qu'il reste de vol et de la vitesse — une parabole, pas la trajectoire exacte du prototype.
 - **La secousse de la plombée** se déclenche sur `atterrit < 0,6`, qui distingue nettement la plombée (0,25) de la demi-portée (2,5) et de la roulette (3,0) : le corps ne dit pas quel coup l'a lancé, et on ne lui ajoute pas de champ.
 
+## 🩹 Lot 6 bis — corrections après l'essai au téléphone *(mission-lancer-donnee.md)*
+
+Essai de Flavio sur iPhone, vidéo du 16 décembre. Cinq points, tous corrigés.
+
+1. **Marius est dans l'image.** La ligne d'aide du geste était posée en bas du terrain, par-dessus lui. Elle passe **en haut, sous la plaque**, et ne s'affiche plus que pendant le didacticiel ; ensuite un réglage personnel « Ligne d'aide » (`petanque.aide`, éteint par défaut) la rallume à la demande. Position et taille de Marius vérifiées contre le prototype : **identiques au pixel** (voir le tableau).
+2. **Le retour de caméra ne saute plus.** Le saut ne venait pas de la fin du vol mais de la **bascule du suivi** : tant qu'une boule dépasse 0,6 px par image, la caméra la suit ; sous ce seuil, elle voulait d'un coup revenir en visée, et le lissage exponentiel du prototype part alors à sa vitesse maximale — la caméra se retournait d'une image à l'autre (pas de 82 cm après un pas de 17 cm, rapport 4,7). Le retour est devenu un mouvement à part (`retourNeuf` / `majRetour`, courbe d'Hermite de 1,4 s) qui **part à la vitesse qu'avait la caméra** et s'arrête en douceur. Et il a enfin quelqu'un pour le dessiner : hors vol et hors geste, rien ne redessinait — la caméra n'avançait que d'un pas par rendu React. Elle a maintenant sa boucle (`boucleCamera`), qui sert aussi après une visée abandonnée.
+3. **La fluidité.** Le compteur `?mesure` du lot 7 est posé dès maintenant : images par seconde, pire image, et le coût de **chaque part du dessin**. Il a désigné le coupable du premier coup — le **chiffre du dos** du joueur, dessiné à taille flottante : le navigateur regravait le glyphe à chaque image (5,4 ms en moyenne, 59 ms la première fois, processeur ralenti ×4). Taille arrondie au pixel, le glyphe est gravé une fois puis relu : la part « joueur » tombe de 2,8–3,4 ms à 0,2 ms. Au passage, le dessin n'alloue plus par image (projection sans objet jeté — neuf cents cailloux par image —, ardoises réutilisées pour les polygones).
+4. **Le cochonnet, comme en vrai.** Il n'emprunte plus la trajectoire de la demi-portée. Sa cloche est à lui (`volCochonnet`, θ = 46°, main à 0,80 m) : plus haute et plus lente qu'une boule, et il **s'arrête à un dixième de la distance** au-delà de la cible, jamais plus de 1,20 m. Le `cochVif` ne s'applique plus à la donnée. Il ne fait plus trembler l'image non plus : la secousse est réservée à la plombée.
+5. **Après une relance, la place est vide.** La relance republiait l'état tel qu'il avait été reçu — **avec la réplique du dernier lancer de la mène précédente**, et ses boules. Tous les appareils la rejouaient, puis figeaient ce tapis huit secondes. Une ligne : `encore.replay = null`.
+
+### Preuves du lot 6 bis
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| Marius est à sa place | captures côte à côte à densité 2, même canvas 390 × 650 (780 × 1300 pixels). **Au repos : identique au pixel** — peau x 224–393, y 1034–1215, 5 802 pixels des deux côtés, sommet de la tête y = 995. **Main posée** : centre 273,0 / 274,5 (0,5 %), largeur 233 / 236 (1,3 %), haut 1163 / 1164 (0,1 %), hauteur 137 / 136 (0,7 %), sommet de la tête 1110 / 1110. `captures/lot6bis-{proto,jeu}-{repos,posee}.png` |
+| La ligne d'aide ne cache plus personne | `lot6bis-jeu-page-repos.png` (partie normale : aucune ligne, Marius entier), `lot6bis-jeu-page-tuto.png` (didacticiel : ligne en haut, sous la plaque), `lot6bis-jeu-page-aide.png` (réglage « Affichée » : ligne en haut, Marius entier) |
+| Le retour ne saute pas | caméra relevée image par image (`MESURE.cameras()`), 89 images de l'arrivée au retour. **À la bascule : 18,57 cm → 16,44 cm, rapport 0,89** (avant : 17 cm → 82 cm, rapport 4,68). Plus grand intervalle 20,0 ms, plus grand pas 25,3 cm. Un seul rapport au-dessus de 2 sur toute la fenêtre (0,90 → 2,04 cm, ×2,26) : c'est l'image où la caméra **change de sens** et où le pas passe par son minimum — l'inverse d'un saut ; la variation de vitesse y vaut 1,3 cm, moins qu'à la bascule (2,1 cm) |
+| La fluidité tient | Chrome, processeur ralenti ×4, densité 2, six coups. **Jeu : vol 59,7 images/s, retour 59,8** ; pire image 18,7 à 32,9 ms sur dix des douze fenêtres, 51,5 et 51,3 ms sur les deux autres. **Le prototype, mesuré dans le même banc : 57,8 à 60,0 images/s, pire image 19,4 à 50,4 ms.** Les pointes sont celles de la machine du banc — elles frappent toutes les parts du dessin à la fois (le sol à 21 ms quand il en coûte 1). La mesure sur iPhone revient à Flavio, avec `?mesure` |
+| Le cochonnet s'arrête comme en vrai | `tests/donnee.js`, cibles de 6 à 10 m sans dispersion : arrêt à un dixième de la distance, **3,0 cm d'écart au pire** (le seuil d'arrêt), roulé d'au plus 0,97 m. Vol de 1,30 s à 7,5 m contre 0,99 s pour une demi-portée |
+| La place est vide après une relance | état partagé relevé avant / après : réplique `1797406262659` (le dernier lancer de la mène précédente, trois boules) **avant**, `null` **après**, zéro boule, aucune réplique huit secondes plus tard. Captures : `lot6bis-relance-{avant,apres,8s}.png` (la mène jouée, puis la place vide). Vérifié aussi **avec deux clients** : `lot6bis-relance-deux-{avant,apres}.png`. Le défaut est reproduit sans le correctif pour comparaison : `lot6bis-defaut-{avant,apres,8s}.png` — la réplique survit et se rejoue |
+| Rien d'autre n'a cassé | les onze bancs passent |
+
+### Deux décisions prises en route
+
+- **La boucle de caméra sert aussi à la visée abandonnée.** La mission ne parle que du retour après le coup, mais le même défaut existait quand on levait le doigt sans lancer : la caméra restait zoomée sur la cible et ne rentrait que par à-coups, un pas par rendu React. Même boucle, même mouvement.
+- **Le banc sait maintenant mesurer pour de vrai.** Le banc de visée remplace `requestAnimationFrame` (sans quoi un onglet masqué ne rend plus) : une mesure d'images par seconde n'y voulait rien dire. D'où `?reel`, qui laisse l'horloge et la boucle du navigateur tranquilles, et `banc-chrome.py`, qui pilote Chrome par le protocole DevTools — c'est le seul chemin vers le ralentisseur de processeur. Les deux sont documentés dans BUILD.md et resserviront au lot 7.
+
+### Signalé, non corrigé
+
+- **Les deux premiers coups d'une partie paient l'échauffement** : compilation, caches de glyphes et de dégradés. Au processeur ralenti ×4, cela coûte une image à 50 ms. Le prototype fait de même. À revoir au lot 7 si l'iPhone le montre.
+- **Les traces du sable restent calculées dans les deux vues.** La vue joueur n'utilise pas le calque de la vue du dessus, mais l'y laisser coûte 0,1 ms par image et garde le terrain juste si l'on change de vue en pleine partie.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

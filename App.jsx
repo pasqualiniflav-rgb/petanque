@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { FIGURES, ORDRE_FIGURES, COUVRE_CHEFS, ORDRE_CHEFS, POLOS, ORDRE_POLOS, Portrait, figureValide } from "./figures.jsx";
 import { CHARTES, ORDRE_CHARTES, charteDe } from "./chartes.js";
-import { dessinerVueJoueur, cameraVisee, cameraRepos, deprojeter, projeter, vueDe,
-         dessinerVisee, effetsNeufs, majEffets, semerPoussiere } from "./vuejoueur.js";
+import { dessinerVueJoueur, cameraVisee, cameraVoulue, cameraRepos, deprojeter, projeter, vueDe,
+         dessinerVisee, effetsNeufs, majEffets, semerPoussiere,
+         retourNeuf, majRetour } from "./vuejoueur.js";
 
 // ------------------------------------------------------------------
 // Pétanque en ligne — jusqu'à 9 joueurs (3 équipes), temps réel.
@@ -36,6 +37,83 @@ let VIEW_H = 650;
 export const DENSITE_MAX = 2.5;
 let DENSITE = 1;
 export const densiteVue = () => DENSITE;
+
+// ---------- Le compteur `?mesure` ----------------------------------
+// Il ne s'allume que si l'adresse porte `?mesure`, et il ne coûte alors
+// qu'un `performance.now()` par image. Il retient les deux dernières
+// secondes — images par seconde, pire image — et tient un bilan par
+// moment du jeu (visée, vol, retour), que le banc relit pour ses
+// tableaux. La caméra de chaque image y passe aussi : c'est elle qui
+// prouve qu'un retour ne saute pas.
+export const MESURE = (() => {
+  let actif = false;
+  try { actif = /(^|[?&])mesure(=|$|&)/.test(globalThis.location?.search || ""); } catch {}
+  const recentes = [];           // { t, ecart, cout } des 2 dernières secondes
+  const bilan = new Map();       // moment → { n, somme, pire, cout, coutPire }
+  const parts = new Map();       // part du travail → { n, somme, pire }
+  const cameras = [];            // les 900 dernières images de caméra
+  let tPrec = 0, t0 = 0, reprises = 0;
+  const m = {
+    get actif() { return actif; },
+    allumer() { actif = true; },
+    debut() { if (actif) t0 = performance.now(); },
+    // Appelée juste APRÈS le dessin d'une image.
+    image(moment) {
+      if (!actif) return;
+      const t = performance.now();
+      // Plus de 200 ms sans image, ce n'est pas une image en retard : c'est
+      // une reprise — la page était à l'arrêt (onglet désordonnancé, banc
+      // qui pilote entre deux coups). On les compte à part.
+      const brut = tPrec ? t - tPrec : 0;
+      const ecart = brut > 200 ? 0 : brut;
+      tPrec = t;
+      if (brut > 200) reprises++;
+      const cout = t - t0;
+      recentes.push({ t, ecart: ecart || 16.7, cout });
+      while (recentes.length && t - recentes[0].t > 2000) recentes.shift();
+      if (!ecart) return;
+      const b = bilan.get(moment) || { n: 0, somme: 0, pire: 0, pireA: 0, cout: 0, coutPire: 0 };
+      b.n++; b.somme += ecart;
+      if (ecart > b.pire) { b.pire = ecart; b.pireA = b.n; }   // à quelle image
+      b.cout += cout; b.coutPire = Math.max(b.coutPire, cout);
+      bilan.set(moment, b);
+    },
+    // Ce que coûte une part du travail d'une image. `MESURE.part("traces",
+    // t0)` juste après elle : c'est ainsi qu'on trouve ce qui pèse.
+    debutPart() { return actif ? performance.now() : 0; },
+    part(nom, t0) {
+      if (!actif || !t0) return;
+      const d = performance.now() - t0;
+      const p = parts.get(nom) || { n: 0, somme: 0, pire: 0 };
+      p.n++; p.somme += d; p.pire = Math.max(p.pire, d);
+      parts.set(nom, p);
+    },
+    parts: () => Array.from(parts, ([nom, p]) => ({ nom, n: p.n, moyenne: p.somme / p.n, pire: p.pire, total: p.somme })),
+    camera(cam, moment) {
+      if (!actif || !cam) return;
+      cameras.push({ t: performance.now(), moment,
+                     p: cam.p.slice(), c: cam.t.slice(), zoom: cam.zoom || 1 });
+      if (cameras.length > 900) cameras.shift();
+    },
+    // Ce que l'affichage montre : les 2 dernières secondes.
+    resume() {
+      const n = recentes.filter(r => r.ecart).length;
+      if (!n) return null;
+      const span = (recentes[recentes.length - 1].t - recentes[0].t) / 1000;
+      const pire = Math.max(...recentes.map(r => r.ecart));
+      const cout = Math.max(...recentes.map(r => r.cout));
+      return { ips: span > 0 ? n / span : 0, pire, cout };
+    },
+    reprises: () => reprises,
+    bilan: () => Array.from(bilan, ([moment, b]) => ({
+      moment, images: b.n, ips: b.somme > 0 ? (b.n * 1000) / b.somme : 0,
+      pire: b.pire, pireA: b.pireA, cout: b.cout / b.n, coutPire: b.coutPire })),
+    cameras: () => cameras.slice(),
+    remise() { recentes.length = 0; cameras.length = 0; bilan.clear(); parts.clear(); tPrec = 0; reprises = 0; },
+  };
+  try { if (globalThis.window) globalThis.window.MESURE = m; } catch {}
+  return m;
+})();
 // Bande de décor FIXE au-dessus du terrain : village, sol de la place, et la
 // bande de sable hors-jeu où se plantent les poteaux du panneau. Elle a son
 // PROPRE canvas, en pixels CSS 1:1, hors du canvas du terrain : le sol ne
@@ -405,8 +483,8 @@ const POSES_DONNEE = {
   accroupi: { epaule: 0.98, avance: 0.13, bras: 0.60 },
   debout:   { epaule: 1.40, avance: 0.08, bras: 0.68 },
 };
-// Les quatre coups, plus le cochonnet qui emprunte la trajectoire de la
-// demi-portée. `disp` est le facteur de dispersion en profondeur.
+// Les quatre coups, plus le cochonnet, qui a sa propre cloche (voir
+// `volCochonnet`). `disp` est le facteur de dispersion en profondeur.
 // `court` : le libellé du bouton. « Demi-portée » ne tient pas en 14 px sur
 // un quart de rangée en 360 px — et les boutons de jeu gardent leur typo.
 export const COUPS_DONNEE = {
@@ -414,8 +492,24 @@ export const COUPS_DONNEE = {
   demi:     { nom: "Demi-portée", court: "Demi",     theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
   plombee:  { nom: "Plombée",     court: "Plombée",  theta: 60 * DEG, pose: "accroupi", disp: 2.1 },
   tir:      { nom: "Tir",         court: "Tir",      theta: 26 * DEG, pose: "debout",   disp: 1.4 },
-  coch:     { nom: "Cochonnet",   court: "Cochonnet", theta: 32 * DEG, pose: "accroupi", disp: 1.7 },
+  coch:     { nom: "Cochonnet",   court: "Cochonnet", theta: 46 * DEG, pose: "accroupi", disp: 1.7 },
 };
+
+// LE COCHONNET ne suit pas la balistique d'une boule : on le jette à la
+// main, en cloche douce et plus lente, et il s'arrête un peu après l'endroit
+// visé — pas tout de suite, mais pas loin, comme en vrai. Un dixième de la
+// distance (60 cm pour une cible à 6 m, 1 m à 10 m), jamais plus de 1,20 m.
+const COCH_ROULE = 0.10;        // part de la distance
+const COCH_ROULE_MAX = 1.2;     // mètres, quoi qu'il arrive
+const COCH_MAIN = 0.80;         // hauteur de la main qui le lâche (m)
+const COCH_AVANCE = 0.30;       // avancée de cette main (m)
+const R_COCH_M = 0.02;          // rayon du cochonnet (m)
+export function volCochonnet(D) {
+  const th = COUPS_DONNEE.coch.theta, co = Math.cos(th), si = Math.sin(th);
+  const Dh = Math.max(0.2, D - COCH_AVANCE), chute = COCH_MAIN - R_COCH_M;
+  const v = Math.sqrt(G_PROTO * Dh * Dh / Math.max(0.05, 2 * co * co * (Dh * Math.tan(th) + chute)));
+  return { duree: Dh / (v * co), roule: Math.min(COCH_ROULE_MAX, COCH_ROULE * D) };
+}
 export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
 
 // Le vol du prototype, en forme close : pour une distance de chute D en
@@ -424,6 +518,7 @@ export const ORDRE_COUPS = ["roulette", "demi", "plombee", "tir"];
 // l'erreur d'une interpolation. Elle reproduit la table de calibrage de
 // l'ordre de mission au chiffre près.
 export function volDonnee(coup, D) {
+  if (coup === "coch") return volCochonnet(D);
   const c = COUPS_DONNEE[coup], P = POSES_DONNEE[c.pose], th = c.theta;
   const co = Math.cos(th), si = Math.sin(th);
   // la main : hauteur = épaule − bras·cos θ, avancée = avancée + bras·sin θ
@@ -534,7 +629,7 @@ export function corpsDonnee(T, coup, point, sup) {
   // À l'atterrissage : la morsure qui donne exactement le roulé du
   // prototype, converti à l'échelle du terrain. Le roulé d'un corps lâché à
   // la vitesse w vaut w·muRoll/(1 − muRoll) — on inverse.
-  const roulePx = roule * pm * (coch ? T.cochVif : 1);
+  const roulePx = roule * pm;
   const vRoule = (roulePx * (1 - T.muRoll)) / T.muRoll;
   return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE, mass: coch ? 0.35 : 1,
            kind: coch ? "coch" : "boule",
@@ -728,9 +823,7 @@ export function simulerDonnee(st, T, team, coup, cible) {
 // qu'un seul lancer rejoué, et le bot peut ensuite chercher là où ça compte.
 export function chutePour(T, coup, d) {
   const pm = pxParMetre(T);
-  const vif = coup === "coch" ? T.cochVif : 1;
-  const trajet = coup === "coch" ? "demi" : coup;
-  const arret = air => air + volDonnee(trajet, air / pm).roule * pm * vif;
+  const arret = air => air + volDonnee(coup, air / pm).roule * pm;
   let lo = pm, hi = Math.max(lo + 1, Math.min(d, departDe(T).y));
   if (arret(lo) >= d) return lo;
   if (arret(hi) <= d) return hi;
@@ -2327,6 +2420,25 @@ function Didacticiel({ fermer, lancer }) {
   );
 }
 
+// Le compteur de fluidité : une plaque minuscule en haut à droite, qui
+// n'apparaît QUE si l'adresse porte `?mesure`. Images par seconde et pire
+// image sur les deux dernières secondes, plus le coût du dessin.
+function Compteur() {
+  const S = styles;
+  const [v, setV] = React.useState(null);
+  React.useEffect(() => {
+    if (!MESURE.actif) return;
+    const id = setInterval(() => setV(MESURE.resume()), 250);
+    return () => clearInterval(id);
+  }, []);
+  if (!MESURE.actif) return null;
+  return (
+    <div style={S.compteur}>
+      {v ? `${v.ips.toFixed(0)} i/s · pire ${v.pire.toFixed(0)} ms · dessin ${v.cout.toFixed(1)} ms` : "mesure…"}
+    </div>
+  );
+}
+
 // ---------- Écran d'aide ------------------------------------------
 // Les nouveaux arrivent par un lien, sans rien connaître : tout ce qu'il
 // faut savoir tient sur une plaque, accessible de partout par le « ? ».
@@ -2440,7 +2552,8 @@ export default function Petanque() {
         tr.push({ k: "trou", x: X, z: Z, r: (b.r / pm) * 1.4 });
         const v = Math.hypot(b.vx || 0, b.vy || 0);
         semerPoussiere(effetsRef.current, { pm, x0: DEP.x, y0: DEP.y }, T, b, Math.min(1.6, v / 14));
-        if (b.atterrit !== undefined && b.atterrit < 0.6) {
+        // une plombée fait trembler l'image ; le cochonnet, lui, ne pèse rien
+        if (b.kind !== "coch" && b.atterrit !== undefined && b.atterrit < 0.6) {
           camRef.current = camRef.current || cameraRepos();
           camRef.current.secousse = 0.05;
         }
@@ -2465,6 +2578,90 @@ export default function Petanque() {
     const dt = lastRef.current ? Math.min(0.05, (t - lastRef.current) / 1000) : 1 / 60;
     lastRef.current = t;
     return dt;
+  };
+  // LE RETOUR EN VISÉE après le coup. Hors vol et hors geste, rien ne
+  // redessine : la caméra ne bougeait donc que par à-coups, une image par
+  // rendu React — le saut qu'on voyait à l'arrivée. Elle a maintenant sa
+  // propre boucle, et un mouvement à elle (`majRetour`) qui part à la
+  // vitesse qu'elle avait et s'arrête en douceur sur la vue de visée.
+  const RETOUR_CAMERA = 1.4;          // secondes
+  const suiviRef = useRef(false);     // la caméra suivait-elle une boule ?
+  const retourRef = useRef(null);
+  const boucleCamRef = useRef(0);
+  const camPrecRef = useRef(null);
+  const vitCamRef = useRef({ p: [0, 0, 0], t: [0, 0, 0] });
+  // La vitesse de la caméra, relevée d'une image à l'autre : c'est elle
+  // qu'on recolle au départ du retour.
+  const noterVitesseCamera = dt => {
+    const c = camRef.current, pr = camPrecRef.current, v = vitCamRef.current;
+    if (c && pr && dt > 0) {
+      for (let i = 0; i < 3; i++) {
+        v.p[i] = (c.p[i] - pr.p[i]) / dt;
+        v.t[i] = (c.t[i] - pr.t[i]) / dt;
+      }
+    }
+    camPrecRef.current = c ? { p: c.p.slice(), t: c.t.slice() } : null;
+  };
+  // Une image de caméra : soit le retour la mène, soit le lissage habituel.
+  const avancerCamera = (T, corps, cible, dt) => {
+    // LE MOMENT DU SAUT. Tant qu'une boule roule vite, la caméra la suit ;
+    // sous le seuil, elle voulait d'un coup revenir en visée, et
+    // l'exponentielle partait à sa vitesse maximale — la caméra se
+    // retournait d'une image à l'autre. C'est ici qu'on prend la main :
+    // à la bascule, on lance le retour, qui repart de la vitesse de suivi.
+    const suit = !!cameraVoulue(T, corps, cible).suit;
+    if (suiviRef.current && !suit && !cible && !retourRef.current) lancerRetourCamera();
+    suiviRef.current = suit;
+    if (retourRef.current && !cible) {
+      const { cam, fini } = majRetour(retourRef.current, dt);
+      camRef.current = cam;
+      if (fini) retourRef.current = null;
+    } else {
+      retourRef.current = null;
+      camRef.current = cameraVisee(T, corps, cible, camRef.current, dt);
+    }
+    noterVitesseCamera(dt);
+    return camRef.current;
+  };
+  // La caméra est-elle revenue à sa place ? Le lissage exponentiel ne
+  // l'atteint jamais tout à fait : 4 mm, c'est moins d'un pixel à l'écran.
+  const cameraPosee = () => {
+    const c = camRef.current;
+    if (!c) return true;
+    const r = cameraRepos();
+    let e = Math.abs((c.zoom || 1) - 1);
+    for (let i = 0; i < 3; i++) e = Math.max(e, Math.abs(c.p[i] - r.p[i]), Math.abs(c.t[i] - r.t[i]));
+    return e < 0.004 && (c.secousse || 0) < 0.002;
+  };
+  // La boucle de la caméra : elle tourne tant que la caméra n'est pas
+  // rentrée. Sans elle, hors vol et hors geste, la caméra n'avançait que
+  // d'un pas par rendu React — d'où les sauts, après un coup comme après
+  // une visée abandonnée.
+  const camToursRef = useRef(0);
+  const boucleCamera = () => {
+    boucleCamRef.current = 0;
+    if (vueRef.current !== "joueur" || viseeRef.current.drag || camToursRef.current++ > 400) {
+      retourRef.current = null; camToursRef.current = 0; return;
+    }
+    const enRetour = !!retourRef.current;
+    dessinerRef.current && dessinerRef.current();
+    if (!animatingRef.current) MESURE.image(enRetour ? "retour" : "caméra");
+    if (retourRef.current || !cameraPosee()) boucleCamRef.current = requestAnimationFrame(boucleCamera);
+    else camToursRef.current = 0;
+  };
+  const animerCamera = () => {
+    if (!boucleCamRef.current && vueRef.current === "joueur" && !cameraPosee()) {
+      camToursRef.current = 0;
+      boucleCamRef.current = requestAnimationFrame(boucleCamera);
+    }
+  };
+  const lancerRetourCamera = () => {
+    if (vueRef.current !== "joueur" || !camRef.current) return;
+    const c = camRef.current, v = vitCamRef.current;
+    retourRef.current = retourNeuf(
+      { p: c.p.slice(), t: c.t.slice(), zoom: c.zoom || 1, secousse: c.secousse || 0 },
+      { p: v.p.slice(), t: v.t.slice() }, cameraRepos(), RETOUR_CAMERA);
+    if (!boucleCamRef.current) boucleCamRef.current = requestAnimationFrame(boucleCamera);
   };
   const gesteRenduRef = useRef({ debut: 0, mode: "point" });
   // Les deux réglages du lot 2. Personnels, conservés entre les parties, et
@@ -2514,6 +2711,16 @@ export default function Petanque() {
     try { return localStorage.getItem("petanque.lancer") === "fronde" ? "fronde" : "donnee"; } catch { return "donnee"; }
   });
   const choisirLancer = v => { setLancer(v); try { localStorage.setItem("petanque.lancer", v); } catch {} };
+  // LA LIGNE D'AIDE DU GESTE. Elle accompagne le didacticiel, et c'est
+  // tout : posée en permanence, elle cache le joueur. Ensuite, à qui la
+  // veut — réglage personnel, éteint par défaut.
+  const [ligneAide, setLigneAide] = useState(() => {
+    try { return localStorage.getItem("petanque.aide") === "1"; } catch { return false; }
+  });
+  const choisirLigneAide = v => {
+    setLigneAide(v);
+    try { localStorage.setItem("petanque.aide", v ? "1" : "0"); } catch {}
+  };
   // Le coup choisi, à la donnée : roulette, demi-portée, plombée ou tir.
   const [coup, setCoup] = useState("demi");
   // La visée, entièrement locale : la cible, le cercle, l'immobilité du
@@ -2811,7 +3018,7 @@ export default function Petanque() {
     gesteRenduRef.current = { debut: 0, mode: g.replay.thrown?.tir ? "tir" : "point" };
     const ctx = cv.getContext("2d");
     const marquer = !revoir; // un « Revoir » ne recreuse pas le terrain
-    let frames = 0;
+    let frames = 0, rendu = false, retourImages = 0;
     const finir = () => {
       if (marquer) fusionnerTraces();
       poserAnimating(false); setNotice("");
@@ -2834,6 +3041,7 @@ export default function Petanque() {
     };
     const loop = () => {
       try {
+        MESURE.debut();
         avantPas(bodies);
         const moving = stepPhysics(bodies, Tg);
         apresPas(bodies, Tg);
@@ -2843,14 +3051,15 @@ export default function Petanque() {
           const lui = g.players.find(p => p.id === lanceurId) || g.players.find(p => p.id === nextToPlay(g));
           const dtR = dtCamera();
           majEffets(effetsRef.current, dtR);
-          camRef.current = cameraVisee(Tg, bodies, null, camRef.current, dtR);
+          avancerCamera(Tg, bodies, null, dtR);
+          MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
           // le geste dure une douzaine d'images, au départ du lancer
           const gr = gesteRenduRef.current;
           const av = Math.max(0, Math.min(1, (frames - gr.debut) / 12));
           dessinerVueJoueur(ctx, g, bodies, null, Tg, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
-            traces: tracesRef.current, effets: effetsRef.current,
+            traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
             mode: gr.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lui && lui.fig ? { ...lui.fig, team: lui.team } : null },
           });
@@ -2858,8 +3067,16 @@ export default function Petanque() {
           drawField(ctx, g, bodies, null, ivresse, Tg);
         }
         frames++;
-        if (moving && frames < 1200) requestAnimationFrame(loop);
-        else finir();
+        MESURE.image(retourRef.current ? "retour" : "vol");
+        if (moving && frames < 1200) { requestAnimationFrame(loop); return; }
+        if (!rendu) {
+          rendu = true; retourImages = 0;
+          if (!retourRef.current && !cameraPosee()) lancerRetourCamera();
+          finir();
+        }
+        if (retourRef.current && retourImages++ < 150) {
+          if (animatingRef.current) requestAnimationFrame(loop); else animerCamera();
+        }
       } catch (e) { finir(); }
     };
     // Le top départ vient de l'horloge du lanceur : on le borne, une horloge
@@ -3031,7 +3248,8 @@ export default function Petanque() {
   const dessinerRef = useRef(null);
   dessinerRef.current = () => {
     const cv = canvasRef.current;
-    if (!cv || !game || game.phase === "lobby" || animating) return;
+    if (!cv || !game || game.phase === "lobby" || animatingRef.current) return;
+    MESURE.debut();
     // `aim` couvre toute la phase de visée : c'est lui qui ancre la caméra sur
     // le cercle de lancer, et le repère de direction part de ce cercle pendant
     // toute la visée, aux deux modes de lancer (maquette-terrain-long.html).
@@ -3071,12 +3289,13 @@ export default function Petanque() {
       const concentre = lancer === "donnee" && V.drag && V.cible && V.ht > CONCENTRE_MIN;
       const dt = dtCamera();
       majEffets(effetsRef.current, dt);
-      camRef.current = cameraVisee(T, corpsVus, concentre ? V.cible : null, camRef.current, dt);
+      avancerCamera(T, corpsVus, concentre ? V.cible : null, dt);
+      MESURE.camera(camRef.current, retourRef.current ? "retour" : "visée");
       const coupVu = lancer === "donnee" ? coupDuTour() : mode;
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
         largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte,
         couleurs: TEAM_COLORS, figures: { lanceur }, cam: camRef.current,
-        traces: tracesRef.current, effets: effetsRef.current,
+        traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
         mode: coupVu === "tir" ? "tir" : "point",
         heading: V.cible ? Math.atan2((V.cible.x - departDe(T).x), (departDe(T).y - V.cible.y)) : 0,
         tientLaBoule: true,
@@ -3376,21 +3595,29 @@ export default function Petanque() {
     gesteRenduRef.current = { debut: 0, mode: genre === "tir" ? "tir" : "point" };
     // la cible a fait son office : on l'efface, le joueur en posera une neuve
     viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
+    let rendu = false, retourImages = 0;
     const loop = () => {
       try {
+        MESURE.debut();
+        let tp = MESURE.debutPart();
         avantPas(bodies);
         const moving = stepPhysics(bodies, Ts);
         apresPas(bodies, Ts);
+        MESURE.part("physique", tp);
+        tp = MESURE.debutPart();
         marquerTraces(bodies, Ts);
+        MESURE.part("traces", tp);
+        tp = MESURE.debutPart();
         if (ctx && vueRef.current === "joueur") {
           const dtL = dtCamera();
           majEffets(effetsRef.current, dtL);
-          camRef.current = cameraVisee(Ts, bodies, null, camRef.current, dtL);
+          avancerCamera(Ts, bodies, null, dtL);
+          MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
           const av = Math.max(0, Math.min(1, frames / 12));
           dessinerVueJoueur(ctx, st, bodies, null, Ts, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
-            traces: tracesRef.current, effets: effetsRef.current,
+            traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
             mode: gesteRenduRef.current.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lanceur.fig ? { ...lanceur.fig, team: lanceur.team } : null },
           });
@@ -3398,8 +3625,29 @@ export default function Petanque() {
           drawField(ctx, st, bodies, null, ivresse, Ts);
         }
         frames++;
-        if (moving && frames < 1200) { requestAnimationFrame(loop); }
-        else { fusionnerTraces(); commit(st, bodies, thrown, replayMeta, pid, auto); }
+        MESURE.part("dessin", tp);
+        MESURE.image(retourRef.current ? "retour" : "vol");
+        if (moving && frames < 1200) { requestAnimationFrame(loop); return; }
+        // La boule est arrivée. La boucle ne s'arrête pas là : elle tient
+        // l'image pendant que la caméra rentre, sinon le retour n'aurait
+        // personne pour le dessiner — c'était le saut. Le résultat, lui,
+        // part tout de suite : on ne retarde pas la partie d'une seconde.
+        if (!rendu) {
+          rendu = true; retourImages = 0;
+          let tf = MESURE.debutPart();
+          fusionnerTraces();
+          MESURE.part("fusion", tf);
+          if (!retourRef.current && !cameraPosee()) lancerRetourCamera();
+          tf = MESURE.debutPart();
+          commit(st, bodies, thrown, replayMeta, pid, auto);
+          MESURE.part("commit", tf);
+        }
+        // Dès que le résultat est posé, c'est la boucle de caméra qui
+        // dessine : elle, elle montre l'état frais. Le mouvement, lui, ne
+        // se coupe pas — il vit dans `retourRef`, que les deux partagent.
+        if (retourRef.current && retourImages++ < 150) {
+          if (animatingRef.current) requestAnimationFrame(loop); else animerCamera();
+        }
       } catch (e) {
         poserAnimating(false); // jamais bloquer la partie sur un souci d'affichage
         setNotice("Souci d'affichage pendant le lancer — le jeu se resynchronise.");
@@ -3419,6 +3667,13 @@ export default function Petanque() {
       randomizeAim();
       botRef.current = ""; // un bot doit pouvoir le relancer
       const encore = structuredClone(st); encore.enCours = false;
+      // LA RÉPLIQUE DU COUP PRÉCÉDENT MEURT ICI. `st` est une copie de
+      // l'état reçu : il porte encore la réplique du dernier lancer de la
+      // mène d'avant, avec ses boules. Laissée là, elle se rejoue sur tous
+      // les appareils — l'écran revoit le coup précédent, puis fige ses
+      // boules huit secondes, alors que la place doit être vide. On la
+      // coupe : après une relance, il n'y a rien à revoir.
+      encore.replay = null;
       saveGame(code, encore); // le lancer annoncé est abandonné : la table est libre
       setNotice(dCoch < Ts.cochMin ? "Cochonnet trop court — relance-le !" : "Cochonnet trop loin — relance-le !");
       return;
@@ -3607,11 +3862,13 @@ export default function Petanque() {
   const boucleRef = useRef(0);
   const boucleVisee = () => {
     const V = viseeRef.current;
-    if (!V.drag) { boucleRef.current = 0; return; }
+    // Le doigt s'est levé : la caméra, elle, a encore du chemin à faire.
+    if (!V.drag) { boucleRef.current = 0; animerCamera(); return; }
     const now = performance.now();
     V.ht += Math.min(0.1, (now - (V.t || now)) / 1000);
     V.t = now;
     dessinerRef.current && dessinerRef.current();
+    MESURE.image("visée");
     // La ligne d'aide vit dans le DOM, pas sur le canvas : elle a besoin d'un
     // rendu React. On n'en demande un que quand le TEXTE change — quatre fois
     // par geste au plus, pas soixante fois par seconde.
@@ -3626,6 +3883,7 @@ export default function Petanque() {
   };
   useEffect(() => () => {
     cancelAnimationFrame(boucleRef.current);
+    cancelAnimationFrame(boucleCamRef.current);
     clearTimeout(chronoTimerRef.current);
     clearTimeout(retourTimerRef.current);
   }, []);
@@ -3681,6 +3939,7 @@ export default function Petanque() {
       throwBoule(meId, angle, power, mode, false, { coup: coupDuTour(), cible, s });
     } else {
       V.ht = 0;   // un simple tap pose la cible, et rien ne part
+      animerCamera();   // la caméra, elle, a encore du chemin à faire
     }
     majVisee();
   };
@@ -3720,6 +3979,7 @@ export default function Petanque() {
       const V = viseeRef.current;
       V.drag = false; V.doigt = null; V.ht = 0;
       cancelAnimationFrame(boucleRef.current); boucleRef.current = 0;
+      animerCamera();
       majVisee();
       return;
     }
@@ -4193,11 +4453,12 @@ export default function Petanque() {
       {/* Le retour au lanceur, pour LUI SEUL : il sort d'un état local, il ne
           peut pas atteindre un autre écran. Plaque émaillée, 1,5 s. */}
       {retour && <div style={S.retourGeste}>{retour}</div>}
-      {/* La ligne d'aide du geste. Le budget vertical de DESIGN.md §5 ter ne
-          laisse pas un pixel à la rangée de boutons (46 + 104 + terrain + 44
-          tombent pile) : elle s'affiche donc en plaque discrète au bas du
-          terrain, comme la mission le prévoit en second recours. */}
-      {lancer === "donnee" && peutLancer && !retour && (
+      {/* La ligne d'aide du geste, en plaque discrète EN HAUT du terrain :
+          le budget vertical de DESIGN.md §5 ter ne laisse pas un pixel à la
+          rangée de boutons, et le bas de l'image appartient au joueur. Elle
+          accompagne le didacticiel ; passé lui, elle attend qu'on la
+          demande dans les options. */}
+      {lancer === "donnee" && peutLancer && !retour && (tuto || ligneAide) && (
         <div style={S.aideGeste}>{aideDuGeste()}</div>
       )}
       {cri && <div style={S.criPlaque}><span style={S.criTexte}>{cri}</span></div>}
@@ -4220,6 +4481,7 @@ export default function Petanque() {
   return (
     <div style={{ ...S.pageGame, background: CH.fond }}>
       <style>{CSS_BASE}{CSS_IVRESSE}</style>
+      <Compteur />
       {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} revoirGeste={() => { setAide(false); setTuto(true); }} />}
       {tuto && !aide && <Didacticiel fermer={fermerTuto} lancer={lancer} />}
       {options && (
@@ -4243,7 +4505,12 @@ export default function Petanque() {
                         onClick={() => choisirCharte(c)}>{CHARTES[c].nom.toUpperCase()}</button>
               ))}
             </div>
-            <p style={S.note}>Les trois réglages sont personnels et se changent en pleine partie : c'est fait pour comparer.</p>
+            <label style={S.etiquette}>LIGNE D'AIDE</label>
+            <div style={S.rangee}>
+              <button className={ligneAide ? "bp" : "bs"} style={S.segment} onClick={() => choisirLigneAide(true)}>AFFICHÉE</button>
+              <button className={!ligneAide ? "bp" : "bs"} style={S.segment} onClick={() => choisirLigneAide(false)}>MASQUÉE</button>
+            </div>
+            <p style={S.note}>Les quatre réglages sont personnels et se changent en pleine partie : c'est fait pour comparer. La ligne d'aide rappelle le geste en haut du terrain ; elle accompagne le didacticiel, puis se tait.</p>
             <button className="bp" style={{ minHeight: 44 }} onClick={() => setOptions(false)}>FERMER</button>
           </div>
         </div>
@@ -4542,8 +4809,15 @@ const styles = {
   },
   // La ligne d'aide du geste : plaque discrète, au bas du terrain, en
   // surimpression — elle ne prend pas un pixel au terrain.
+  compteur: {
+    position: "fixed", top: 4, right: 4, zIndex: 90, pointerEvents: "none",
+    background: "rgba(31, 58, 86, 0.82)", color: CREME, borderRadius: 3,
+    fontFamily: "'Oswald', sans-serif", fontSize: 10, letterSpacing: 0.4,
+    padding: "2px 6px", whiteSpace: "nowrap",
+  },
   aideGeste: {
-    position: "absolute", left: 6, right: 6, bottom: 6, zIndex: 4, boxSizing: "border-box",
+    // EN HAUT du terrain, sous la plaque : en bas, elle couvrait le joueur.
+    position: "absolute", left: 6, right: 6, top: 6, zIndex: 4, boxSizing: "border-box",
     background: CREME, color: NUIT, border: `2px solid ${NUIT}`, borderRadius: 4,
     boxShadow: "0 2px 0 rgba(0, 0, 0, 0.3)", fontFamily: "'Oswald', sans-serif",
     fontSize: 12, fontWeight: 600, letterSpacing: 0.5, opacity: 0.92,

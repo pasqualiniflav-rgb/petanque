@@ -64,6 +64,11 @@ lot 2 sont dans `captures/`.
 Depuis la console :
 
 - `BANC.partie()` / `BANC.partie('long')` — une partie prête à jouer
+- `BANC.finDeMene()` / `BANC.meneNeuve()` — la mène se termine au coup
+  suivant ; puis une mène neuve avec la réplique du dernier lancer encore
+  dans l'état partagé (la situation de la relance du cochonnet)
+- `BANC.releve()` — ce que contient l'état PARTAGÉ : mène, boules,
+  cochonnet, réplique
 - `BANC.pose(x, y, ht)` — doigt posé, concentration avancée à `ht` secondes
 - `BANC.annuler()` / `BANC.lancer(x, y)` — relâcher sans lancer, ou en lançant
 - `BANC.capturer(nom)` / `BANC.capturerDoigt(nom, x, y)` — archiver
@@ -73,6 +78,35 @@ Le banc remplace `requestAnimationFrame`, `performance.now` et `Date.now` :
 un onglet masqué gèle les animations, et une horloge qui court toute seule
 rend les captures irreproductibles. **Le jeu, lui, n'est pas touché** — ces
 remplacements vivent dans la page du banc.
+
+## Mesurer la fluidité (`?mesure`, `?reel`, `banc-chrome.py`)
+
+Le jeu porte un compteur discret, allumé seulement si l'adresse contient
+`?mesure` : images par seconde et pire image sur les deux dernières
+secondes, plus le coût du dessin. Il expose aussi `window.MESURE` —
+`bilan()` (par moment : visée, vol, retour), `parts()` (ce que coûte
+chaque part du dessin : décor, sol, boules, joueur…), `cameras()` (la
+caméra image par image) et `remise()`.
+
+Le banc de visée remplace `requestAnimationFrame` pour que les captures
+tiennent dans un onglet masqué ; une mesure d'images par seconde n'y
+voudrait rien dire. D'où `?reel` : le banc laisse alors l'horloge et la
+boucle d'images du navigateur tranquilles, et ne remplace plus que
+Firebase. C'est le seul réglage où le compteur dit vrai.
+
+Le ralentisseur de processeur n'existe que dans le protocole DevTools.
+`banc-chrome.py` pilote Chrome par ce protocole — vraie boucle d'images,
+onglet visible, densité 2, processeur ralenti ×4 :
+
+```bash
+python3 banc-serveur.py 8765
+python3 banc-chrome.py mesure 4 6       # le jeu
+python3 banc-chrome.py prototype 4 6    # la maquette, même protocole
+```
+
+Mesurer les deux dans la même session est ce qui donne un sens aux
+chiffres : la machine du banc a ses propres à-coups, le prototype les
+montre aussi.
 
 ## Tests numériques de la physique
 

@@ -69,7 +69,7 @@ export function cameraVoulue(T, corps, cible) {
     const b = enMetres(v, T, vol.x, vol.y);
     const h = hauteurDeVol(vol, v, T);
     return { p: [b[0] + 0.3, Math.max(1.4, 1.75 + h * 0.55), b[2] - 2.9],
-             t: [b[0], h * 0.4, b[2] + 2.4], zoom: 1, k: 3.4 };
+             t: [b[0], h * 0.4, b[2] + 2.4], zoom: 1, k: 3.4, suit: true };
   }
   if (cible) {
     const c = enMetres(v, T, cible.x, cible.y);
@@ -89,6 +89,31 @@ export function cameraVisee(T, corps, cible, precedent, dt) {
               secousse: (precedent.secousse || 0) * Math.exp(-(dt || 1 / 60) * 7) };
   for (let i = 0; i < 3; i++) { c.p[i] = lerp(c.p[i], w.p[i], pas); c.t[i] = lerp(c.t[i], w.t[i], pas); }
   return c;
+}
+
+// LE RETOUR EN VISÉE, après l'arrivée de la boule. Le lissage exponentiel
+// du prototype convient tant que la caméra SUIT quelque chose : la cible
+// bouge peu d'une image à l'autre. À l'arrivée, elle saute d'un coup de
+// derrière la boule à la vue de visée, et l'exponentielle part alors à sa
+// vitesse maximale : c'est la coupure qu'on voit. On fait donc du retour
+// un mouvement à part — une courbe d'Hermite qui PART à la vitesse qu'avait
+// la caméra (aucune cassure) et arrive à l'arrêt sur la vue de visée.
+export function retourNeuf(depart, vitesse, arrivee, duree) {
+  return { d: depart, v: vitesse, a: arrivee, D: duree || 1, t: 0 };
+}
+export function majRetour(r, dt) {
+  r.t = Math.min(r.D, r.t + (dt || 1 / 60));
+  const u = r.D > 0 ? r.t / r.D : 1, u2 = u * u, u3 = u2 * u;
+  // h00 + h01 = 1 : la position est une interpolation, plus la tangente de départ
+  const h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2;
+  const p = [], t = [];
+  for (let i = 0; i < 3; i++) {
+    p.push(lerp(r.d.p[i], r.a.p[i], h01) + h10 * r.v.p[i] * r.D);
+    t.push(lerp(r.d.t[i], r.a.t[i], h01) + h10 * r.v.t[i] * r.D);
+  }
+  return { cam: { p, t, zoom: lerp(r.d.zoom || 1, r.a.zoom || 1, h01),
+                  secousse: (r.d.secousse || 0) * Math.exp(-r.t * 7) },
+           fini: r.t >= r.D };
 }
 
 // La hauteur d'une boule en vol, en mètres. Le moteur ne porte pas de
@@ -133,16 +158,24 @@ export function vueDe(T, largeur, hauteur, cam) {
   };
 }
 
-// Un point du MONDE (mètres) → l'écran.
-function projMonde(v, X, Y, Z) {
+// Un point du MONDE (mètres) → l'écran, SANS rien allouer : le résultat est
+// écrit dans `_pr`, qu'on lit tout de suite. Le sol en projette neuf cents
+// par image ; autant d'objets jetés aussitôt finissent par appeler le
+// ramasse-miettes au plus mauvais moment — au milieu d'un vol.
+const _pr = { x: 0, y: 0, z: 0, k: 0 };
+function projDans(v, X, Y, Z) {
   const B = v.B, dx = X - B.p[0], dy = Y - B.p[1], dz = Z - B.p[2];
   const zc = dx * B.f[0] + dy * B.f[1] + dz * B.f[2];
   if (zc < NEAR) return null;
-  return {
-    x: v.CX + (v.F * (dx * B.r[0] + dy * B.r[1] + dz * B.r[2])) / zc,
-    y: v.CY - (v.F * (dx * B.u[0] + dy * B.u[1] + dz * B.u[2])) / zc,
-    z: zc, k: v.F / zc / v.pm,     // k : pixels d'écran par pixel de terrain
-  };
+  _pr.x = v.CX + (v.F * (dx * B.r[0] + dy * B.r[1] + dz * B.r[2])) / zc;
+  _pr.y = v.CY - (v.F * (dx * B.u[0] + dy * B.u[1] + dz * B.u[2])) / zc;
+  _pr.z = zc; _pr.k = v.F / zc / v.pm;   // k : pixels d'écran par pixel de terrain
+  return _pr;
+}
+// La même, qui rend un point à garder.
+function projMonde(v, X, Y, Z) {
+  const p = projDans(v, X, Y, Z);
+  return p ? { x: p.x, y: p.y, z: p.z, k: p.k } : null;
 }
 // Un point du TERRAIN (pixels) → l'écran. `h` est une hauteur en mètres.
 export function projeter(v, T, x, y, h) {
@@ -185,45 +218,66 @@ export function majEffets(effets, dt) {
 }
 
 // ---------- Le dessin ------------------------------------------------
-function tracePoly(ctx, v, pts, fill, stroke, lw, dash) {
-  const cs = [];
-  for (const q of pts) {
-    const B = v.B, dx = q[0] - B.p[0], dy = q[1] - B.p[1], dz = q[2] - B.p[2];
-    cs.push([dx * B.r[0] + dy * B.r[1] + dz * B.r[2],
-             dx * B.u[0] + dy * B.u[1] + dz * B.u[2],
-             dx * B.f[0] + dy * B.f[1] + dz * B.f[2]]);
+// Deux ardoises réutilisées d'un polygone à l'autre : ici non plus on
+// n'alloue rien par image. Elles sont assez larges pour tous les tracés
+// du jeu (le plus gros fait 40 sommets).
+const _cs = new Float64Array(3 * 256), _out = new Float64Array(3 * 520);
+function tracePoly(ctx, v, pts, fill, stroke, lw, dash, n) {
+  const N = Math.min(n === undefined ? pts.length : n, 256);
+  const B = v.B;
+  for (let i = 0; i < N; i++) {
+    const q = pts[i], dx = q[0] - B.p[0], dy = q[1] - B.p[1], dz = q[2] - B.p[2];
+    _cs[i * 3] = dx * B.r[0] + dy * B.r[1] + dz * B.r[2];
+    _cs[i * 3 + 1] = dx * B.u[0] + dy * B.u[1] + dz * B.u[2];
+    _cs[i * 3 + 2] = dx * B.f[0] + dy * B.f[1] + dz * B.f[2];
   }
-  const out = [];
-  for (let i = 0; i < cs.length; i++) {
-    const a = cs[i], b = cs[(i + 1) % cs.length], ia = a[2] >= NEAR, ib = b[2] >= NEAR;
-    if (ia) out.push(a);
+  let m = 0;
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N;
+    const ax = _cs[i * 3], ay = _cs[i * 3 + 1], az = _cs[i * 3 + 2];
+    const bz = _cs[j * 3 + 2], ia = az >= NEAR, ib = bz >= NEAR;
+    if (ia) { _out[m * 3] = ax; _out[m * 3 + 1] = ay; _out[m * 3 + 2] = az; m++; }
     if (ia !== ib) {
-      const t = (NEAR - a[2]) / (b[2] - a[2]);
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]);
+      const t = (NEAR - az) / (bz - az);
+      _out[m * 3] = ax + (_cs[j * 3] - ax) * t;
+      _out[m * 3 + 1] = ay + (_cs[j * 3 + 1] - ay) * t;
+      _out[m * 3 + 2] = NEAR; m++;
     }
   }
-  if (out.length < 3) return;
+  if (m < 3) return;
   ctx.beginPath();
-  out.forEach((c, i) => {
-    const x = v.CX + (v.F * c[0]) / c[2], y = v.CY - (v.F * c[1]) / c[2];
+  for (let i = 0; i < m; i++) {
+    const x = v.CX + (v.F * _out[i * 3]) / _out[i * 3 + 2];
+    const y = v.CY - (v.F * _out[i * 3 + 1]) / _out[i * 3 + 2];
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  });
+  }
   ctx.closePath();
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.setLineDash(dash || []); ctx.lineWidth = lw || 1; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([]); }
 }
+// Le cercle au sol : ses trente-six sommets sont les mêmes à chaque appel,
+// à un rayon et un centre près — on les garde, et on les remplit sur place.
+const _COS36 = new Float64Array(36), _SIN36 = new Float64Array(36);
+for (let i = 0; i < 36; i++) { _COS36[i] = Math.cos((i / 36) * TAU); _SIN36[i] = Math.sin((i / 36) * TAU); }
+const _ptsCercle = [];
+for (let i = 0; i < 36; i++) _ptsCercle.push([0, 0.002, 0]);
 function cercleSol(ctx, v, X, Z, r, fill, stroke, lw, dash) {
-  const pts = [];
-  for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; pts.push([X + Math.cos(a) * r, 0.002, Z + Math.sin(a) * r]); }
-  tracePoly(ctx, v, pts, fill, stroke, lw, dash);
+  for (let i = 0; i < 36; i++) {
+    const p = _ptsCercle[i];
+    p[0] = X + _COS36[i] * r; p[2] = Z + _SIN36[i] * r;
+  }
+  tracePoly(ctx, v, _ptsCercle, fill, stroke, lw, dash);
 }
 function ligneMonde(ctx, v, a, b, w, col, n) {
   ctx.strokeStyle = col; ctx.lineCap = "butt";
+  const p0 = { x: 0, y: 0, z: 0 };
   for (let i = 0; i < (n || 14); i++) {
     const t0 = i / (n || 14), t1 = (i + 1) / (n || 14);
-    const p0 = projMonde(v, lerp(a[0], b[0], t0), lerp(a[1], b[1], t0), lerp(a[2], b[2], t0));
-    const p1 = projMonde(v, lerp(a[0], b[0], t1), lerp(a[1], b[1], t1), lerp(a[2], b[2], t1));
-    if (!p0 || !p1) continue;
+    const q0 = projDans(v, lerp(a[0], b[0], t0), lerp(a[1], b[1], t0), lerp(a[2], b[2], t0));
+    if (!q0) continue;
+    p0.x = q0.x; p0.y = q0.y; p0.z = q0.z;
+    const p1 = projDans(v, lerp(a[0], b[0], t1), lerp(a[1], b[1], t1), lerp(a[2], b[2], t1));
+    if (!p1) continue;
     ctx.lineWidth = Math.max(0.8, (v.F * w) / ((p0.z + p1.z) / 2));
     ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
   }
@@ -244,6 +298,13 @@ function lesCailloux(T) {
   return cailloux;
 }
 
+const _place = [[-60, 0, 17.6], [60, 0, 17.6], [60, 0, 60], [-60, 0, 60]];
+const _terrain = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+const _ombreJ = [];
+for (let i = 0; i < 24; i++) {
+  const a = (i / 24) * TAU;
+  _ombreJ.push([Math.cos(a) * 0.38, 0.003, Math.sin(a) * 0.3 + 0.08]);
+}
 function dessinerDecor(ctx, v, C, W, H) {
   // le ciel, jusqu'à l'horizon
   const hz = v.CY + v.F * (v.B.f[1] / Math.hypot(v.B.f[0], v.B.f[2]));
@@ -263,20 +324,23 @@ function dessinerDecor(ctx, v, C, W, H) {
   }
   // la place, puis son fond plus clair
   ctx.fillStyle = "#cdb68f"; ctx.fillRect(0, hz, W, H - hz);
-  tracePoly(ctx, v, [[-60, 0, 17.6], [60, 0, 17.6], [60, 0, 60], [-60, 0, 60]], "#d9c7a3");
+  tracePoly(ctx, v, _place, "#d9c7a3");
   return hz;
 }
 
 function dessinerTerrain(ctx, v, T, C, traces) {
   const demi = T.W / (2 * v.pm), z0 = -(T.recul || 30) / v.pm, z1 = T.metres - (T.recul || 30) / v.pm;
-  tracePoly(ctx, v, [[-demi, 0, z0], [demi, 0, z0], [demi, 0, z1], [-demi, 0, z1]], C.sable);
+  _terrain[0][0] = -demi; _terrain[0][2] = z0; _terrain[1][0] = demi; _terrain[1][2] = z0;
+  _terrain[2][0] = demi; _terrain[2][2] = z1; _terrain[3][0] = -demi; _terrain[3][2] = z1;
+  tracePoly(ctx, v, _terrain, C.sable);
   for (const c of lesCailloux(T)) {
-    const s = projMonde(v, c.x, 0, c.z);
+    const s = projDans(v, c.x, 0, c.z);
     if (!s) continue;
     const r = (v.F * c.s) / s.z;
     if (r < 0.35) continue;
     ctx.fillStyle = c.c; ctx.fillRect(s.x - r, s.y - r * 0.5, r * 2, r);
   }
+  const a = { x: 0, y: 0, z: 0 };
   for (const t of traces || []) {
     if (t.k === "trou") {
       cercleSol(ctx, v, t.x, t.z, t.r * 1.5, "rgba(232,219,186,.55)");
@@ -284,9 +348,11 @@ function dessinerTerrain(ctx, v, T, C, traces) {
     } else if (t.pts && t.pts.length > 1) {
       ctx.lineCap = "round";
       for (let i = 1; i < t.pts.length; i++) {
-        const a = projMonde(v, t.pts[i - 1][0], 0, t.pts[i - 1][1]);
-        const b = projMonde(v, t.pts[i][0], 0, t.pts[i][1]);
-        if (!a || !b) continue;
+        const a0 = projDans(v, t.pts[i - 1][0], 0, t.pts[i - 1][1]);
+        if (!a0) continue;
+        a.x = a0.x; a.y = a0.y; a.z = a0.z;
+        const b = projDans(v, t.pts[i][0], 0, t.pts[i][1]);
+        if (!b) continue;
         ctx.lineWidth = Math.max(0.6, (v.F * 0.03) / a.z);
         ctx.strokeStyle = "rgba(158,132,92,.32)";
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
@@ -374,9 +440,7 @@ function dessinerJoueur(ctx, v, fig, couleurs, C, pose) {
   if (fondu < 0.03) return;
   ctx.save(); ctx.globalAlpha = fondu;
   const NUIT = C.trait;
-  const ombre = [];
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; ombre.push([Math.cos(a) * 0.38, 0.003, Math.sin(a) * 0.3 + 0.08]); }
-  tracePoly(ctx, v, ombre, "rgba(92,70,40,.22)");
+  tracePoly(ctx, v, _ombreJ, "rgba(92,70,40,.22)");
   const PANT = "#5d7186", PEAU = "#e5b58f";
   const teinte = (couleurs && couleurs[fig && fig.team]) || "#1a6e9c";
   const f = {};
@@ -404,7 +468,12 @@ function dessinerJoueur(ctx, v, fig, couleurs, C, pose) {
     if (q.every(Boolean)) {
       ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
       ctx.fillStyle = C.emailFond; ctx.fill(); ctx.lineWidth = 1.4; ctx.stroke();
-      const m = W(c), fs = Math.abs(q[0].y - q[3].y) * 0.95;
+      // Le chiffre du dos est le POSTE LE PLUS CHER de toute l'image : à
+      // taille flottante, le navigateur regrave le glyphe à chaque image
+      // (5 ms en moyenne, 59 ms la première fois, processeur ralenti ×4).
+      // Arrondi au pixel, il est gravé une fois puis relu dans le cache —
+      // et personne ne voit le demi-pixel de différence.
+      const m = W(c), fs = Math.round(Math.abs(q[0].y - q[3].y) * 0.95);
       if (m && fs > 5) {
         ctx.fillStyle = NUIT; ctx.font = `${fs}px ${C.titre}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -444,6 +513,12 @@ function dessinerJoueur(ctx, v, fig, couleurs, C, pose) {
 
 export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   const { largeur, hauteur, charte, figures, couleurs } = opts;
+  // Le compteur `?mesure`, s'il est branché : il dit ce que coûte CHAQUE
+  // part du dessin. Absent, pas une ligne de plus à l'exécution.
+  const M = opts.mesure && opts.mesure.actif ? opts.mesure : null;
+  const top = () => (M ? M.debutPart() : 0);
+  const part = (nom, t) => { if (M) M.part(nom, t); };
+  let tp = top();
   const C = charteDe(charte);
   const v = vueDe(T, largeur, hauteur, opts.cam);
   // Le canvas est dessiné à la densité de l'écran, comme le prototype : on
@@ -454,7 +529,9 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
   ctx.clearRect(0, 0, largeur, hauteur);
 
   dessinerDecor(ctx, v, C, largeur, hauteur);
+  part("décor", tp); tp = top();
   dessinerTerrain(ctx, v, T, C, opts.traces);
+  part("sol", tp); tp = top();
 
   // la visée se pose sur le sable, sous les boules
   if (aim && aim.donnee && aim.donnee.cible) {
@@ -464,6 +541,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
       (x, y, h, cote) => projeter(v, T, x + (cote || 0) * v.pm, y, h));
   }
 
+  part("visée", tp); tp = top();
   // les corps, du plus loin au plus près
   const tries = (corps || []).slice().sort((a, b) => a.y - b.y);
   for (const b of tries) {
@@ -472,6 +550,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     dessinerBoule(ctx, v, T, b, couleurs);
   }
 
+  part("boules", tp); tp = top();
   // la poussière
   if (opts.effets) {
     for (const p of opts.effets.grains) {
@@ -485,6 +564,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     ctx.globalAlpha = 1;
   }
 
+  part("poussière", tp); tp = top();
   // le lanceur, de dos
   if (figures && figures.lanceur) {
     dessinerJoueur(ctx, v, figures.lanceur, couleurs, C, {
@@ -494,6 +574,7 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
       tientLaBoule: !!opts.tientLaBoule,
     });
   }
+  part("joueur", tp);
   return v;
 }
 

@@ -31,11 +31,19 @@ window.BANC = {
   journal: [], t0: performance.now(),
 };
 
+// LE BANC RÉEL. Avec `?reel` dans l'adresse, la page ne remplace NI
+// requestAnimationFrame, NI performance.now, NI Date.now : le jeu tourne au
+// rythme de l'écran, avec sa vraie horloge. C'est le seul réglage où une
+// mesure d'images par seconde veut dire quelque chose. Firebase reste
+// remplacé par la mémoire locale — on mesure le jeu, pas le réseau.
+window.BANC_REEL = /(^|[?&])reel(=|&|$)/.test(location.search);
+
 // Le navigateur gèle requestAnimationFrame quand l'onglet n'est pas visible,
 // et bride setTimeout à une seconde. Les captures du banc se prennent donc
 // avec un ordonnanceur à MessageChannel, que Chrome ne bride pas. Le JEU, lui,
 // garde le vrai requestAnimationFrame : seule cette page le remplace.
 (() => {
+  if (window.BANC_REEL) { window.BANC_CADENCE = 0; window.BANC_IMAGES = null; window.BANC_RELANCER = () => {}; return; }
   const file = [];
   const ch = new MessageChannel();
   let id = 1, derniere = 0;
@@ -109,6 +117,16 @@ window.PETANQUE_APP = true;
 // dépendre du temps de réponse des outils.
 (() => {
   const vrai = performance.now.bind(performance);
+  if (window.BANC_REEL) {
+    window.BANC.vrai = vrai;
+    window.BANC.remettre = () => {};
+    window.BANC.avancer = ms => new Promise(r => {
+      const t0 = vrai();
+      const f = () => (vrai() - t0 >= ms ? r(vrai()) : requestAnimationFrame(f));
+      requestAnimationFrame(f);
+    });
+    return;
+  }
   // Horloge ENTIÈREMENT virtuelle : elle n'avance que sur appel. Sans cela,
   // le temps réel continue de courir entre deux appels d'outil et la
   // concentration file toute seule — un état capturé n'est plus celui voulu.
@@ -133,6 +151,12 @@ window.PETANQUE_APP = true;
 (() => {
   const vrai = Date.now.bind(Date);
   let fige = 0, saut = 0;
+  if (window.BANC_REEL) {
+    window.BANC.gelerTour = () => 0;
+    window.BANC.degelerTour = () => {};
+    window.BANC.sauterTour = () => 0;
+    return;
+  }
   Date.now = () => (fige || vrai()) + saut;
   window.BANC.gelerTour = () => { fige = vrai(); return fige; };
   window.BANC.degelerTour = () => { fige = 0; };
@@ -146,6 +170,7 @@ window.PETANQUE_APP = true;
 (() => {
   const vrai = window.setTimeout.bind(window);
   let facteur = 1;
+  if (window.BANC_REEL) { window.BANC.etirerMessages = () => 1; return; }
   window.setTimeout = (fn, ms, ...r) => vrai(fn, (ms || 0) * (ms >= 500 ? facteur : 1), ...r);
   window.BANC.etirerMessages = f => { facteur = f || 1; return facteur; };
 })();
@@ -241,8 +266,11 @@ window.BANC.capturer = async nom => {
 window.BANC.monTour = async (max = 60000) => {
   const t0 = BANC.vrai();
   while (BANC.vrai() - t0 < max) {
+    // Les boutons de coup ne sont actifs que pendant SON tour — c'est le
+    // signe le plus sûr : la ligne d'aide, elle, ne s'affiche plus que si
+    // on la demande (lot 6 bis).
     const b = Array.from(document.querySelectorAll("button"))
-      .find(x => (x.textContent || "").trim() === "DEMI-PORTÉE" || (x.textContent || "").includes("Pose le cochonnet"));
+      .find(x => ["DEMI", "ROULETTE", "PLOMBÉE", "TIR"].includes((x.textContent || "").trim()));
     const plaque = TXT().some(t => t.includes("Pose le doigt") || t.includes("Touche, ne bouge"));
     if ((b && !b.disabled) || plaque) return "à moi";
     await dors(250);
@@ -334,6 +362,46 @@ window.BANC.scene = async (metres) => {
   await dors(4600);   // le temps que le sondage reprenne l'état
   BANC.brancher();
   return JSON.stringify({ metres, cochonnet: st.mene.cochonnet, boules: st.mene.boules.length });
+};
+
+// Un relevé de l'état PARTAGÉ : ce qui circule entre les appareils.
+window.BANC.releve = () => {
+  const st = JSON.parse(BANC.base[BANC.code()] || "{}");
+  return JSON.stringify({
+    mene: st.mene && st.mene.num, boules: st.mene ? st.mene.boules.length : -1,
+    cochonnet: !!(st.mene && st.mene.cochonnet), gauche: st.mene && st.mene.left,
+    replique: st.replay ? st.replay.id : null, enCours: !!st.enCours, rev: st.rev,
+  });
+};
+// Fin de mène en un appel : chaque joueur n'a plus qu'une boule. La mène
+// se termine donc au coup suivant — et la mène d'après commence avec la
+// réplique du dernier lancer dans l'état partagé. C'est la situation de
+// la vidéo du 16 décembre.
+window.BANC.finDeMene = async () => {
+  const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+  for (const p of st.players) st.mene.left[p.id] = 1;
+  st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
+  BANC.base[cle] = JSON.stringify(st);
+  await dors(4600);
+  BANC.brancher();
+  return JSON.stringify(st.mene.left);
+};
+
+// La situation exacte de la vidéo : une mène neuve, cochonnet à poser, et
+// dans l'état partagé la réplique du DERNIER lancer de la mène d'avant,
+// avec ses boules. C'est elle qui se rejouait après une relance.
+window.BANC.meneNeuve = async () => {
+  BANC.gelerTour();          // le chronomètre ne doit pas lancer à notre place
+  const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+  const moi = st.players[0], gauche = {};
+  for (const p of st.players) gauche[p.id] = 3;
+  st.mene = { num: (st.mene.num || 1) + 1, firstTeam: moi.team,
+              cochonnet: null, boules: [], left: gauche };
+  st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
+  BANC.base[cle] = JSON.stringify(st);
+  await dors(4600);
+  BANC.brancher();
+  return BANC.releve();
 };
 
 // Mesurer à l'écran : largeur du cercle de précision, diamètre d'une boule.

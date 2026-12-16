@@ -276,6 +276,33 @@ Le prototype n'en a pas ; le jeu en garde un : 30 s par lancer avec la Donnée, 
 | Les bots restent distincts | `tests/bots.js` sur le nouveau terrain : Fada < Pointeur < Fanny |
 | Rien d'autre n'a cassé | les autres bancs passent, ou sont mis à jour pour le nouveau terrain avec l'explication de chaque changement |
 
+## Lot 6 bis : corrections après l'essai au téléphone
+
+Essai de Flavio sur iPhone, vidéo du 16 décembre.
+
+1. **Marius visible pendant la visée.** Au repos et pendant la visée, Marius doit être visible de dos en bas de l'image, comme dans le prototype. Aujourd'hui on ne le voit pas au repos, et seulement le haut de sa tête pendant la concentration : la ligne d'aide posée en bas du terrain le cache, et il semble aussi placé plus bas que dans le prototype. Vérifie sa position et sa taille contre le prototype.
+   Ligne d'aide (décision de Flavio) : elle s'affiche pendant le didacticiel, et c'est tout. Ensuite, un réglage local « Ligne d'aide » permet de l'activer ou de la désactiver ; désactivée par défaut. Quand elle s'affiche, elle se place en haut du terrain, sous la plaque, pour ne pas cacher Marius.
+
+2. **Un retour sans saut.** Après l'arrivée de la boule, la caméra revient vers Marius en un seul mouvement continu, lissé comme dans le prototype, sans coupure. Dans la vidéo, elle fait un saut au moment du retour.
+
+3. **La fluidité pendant le vol.** Dans la vidéo, pendant le vol, environ une image sur quatre est répétée (autour de 45 images par seconde ; l'enregistrement d'écran coûte aussi un peu). Ajoute dès maintenant le compteur `?mesure` prévu au lot 7, mesure le vol, trouve ce qui coûte et corrige-le. Objectif : 60 images par seconde, pire image d'au plus 33 ms, pendant le vol et le retour.
+
+4. **Le cochonnet, comme en vrai.** Aujourd'hui il tombe sur la cible puis roule encore 5 à 6 m : il paraît balancé et finit souvent trop loin. Décision de Flavio : il tombe sur la cible et s'arrête un peu après, pas tout de suite, mais pas loin, comme en vrai. Valeur de départ : il roule environ 10 % de la distance (60 cm pour une cible à 6 m, 1 m à 10 m), jamais plus de 1,2 m. Son vol est une cloche douce, plus lente qu'une boule. La dispersion de la main s'applique toujours.
+
+5. **Après une relance du cochonnet, la place est vide.** Dans la vidéo, après « Cochonnet trop loin — relance-le ! », l'écran rejoue le dernier lancer de la mène précédente, puis affiche les boules de cette mène pendant environ 8 s. Après une relance, aucune boule de la mène précédente ne doit apparaître et aucune réplique ne doit être rejouée : la vue revient directement à la visée du cochonnet. Trouve la cause (réplique du dernier lancer, tapis figé ou état de mène non remis à zéro) et corrige-la.
+
+### Preuves du lot 6 bis
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Marius est à sa place | captures côte à côte, prototype et jeu, au repos et en « main posée », joueur compris : position et taille de Marius à moins de 10 % |
+| La ligne d'aide ne cache plus personne | captures d'une partie normale (pas de ligne d'aide), du didacticiel et d'une partie avec le réglage activé (ligne en haut du terrain, Marius visible) |
+| Le retour ne saute pas | position et orientation de la caméra relevées image par image, de l'arrivée de la boule au retour en visée : aucune coupure, aucun pas d'une image plus de deux fois plus grand que celui de l'image d'avant |
+| La fluidité tient | tableau `?mesure` : images par seconde et pire image pendant le vol et le retour, Chrome avec le processeur ralenti ×4. La mesure sur iPhone sera faite par Flavio |
+| Le cochonnet s'arrête comme en vrai | cibles de 6 à 10 m, sans dispersion : arrêt à 10 % de la distance au-delà de la cible, à 5 cm près, jamais plus de 1,2 m |
+| La place est vide après une relance | mène jouée, puis cochonnet trop loin et relance : aucune réplique, aucune boule de la mène précédente ; vérifié aussi avec deux clients, avec capture |
+| Rien d'autre n'a cassé | les onze bancs passent |
+
 ## Lot 7 : le décor enrichi
 
 Décidé le 15 décembre 2026 au soir. Flavio a essayé au téléphone les quatre sols et décors de `maquette-sols.html` et retient le **décor enrichi**.

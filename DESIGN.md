@@ -137,8 +137,15 @@ Messages passagers : plaque émaillée, sur le terrain comme ailleurs.
   ce jour-là. Rien n'en part vers les autres joueurs : ni cible, ni cercle,
   ni concentration. En mode Donnée, le repère de direction disparaît —
   la cible le remplace.
+- **Ligne d'aide du geste** : la plaque qui rappelle où en est le geste
+  (« Pose le doigt sous l'endroit visé », « Ne bouge plus… ») s'affiche
+  **en haut du terrain, sous la plaque de score** — jamais en bas, où elle
+  couvrirait le joueur. Elle accompagne le didacticiel ; passé lui, elle
+  attend un réglage personnel (« Ligne d'aide », éteint par défaut).
 - Boule en vol (tir) : grossit nettement, son ombre se détache au sol,
   fine traînée — on doit *voir* qu'elle vole.
+- **Le joueur est dans l'image** : au repos comme pendant la visée, on le
+  voit de dos en bas de l'écran. Rien ne vient se poser devant lui.
 
 ## 7. Ton des textes
 

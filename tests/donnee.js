@@ -109,19 +109,34 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
     verif(pireChute <= unPas + 0.01, `tir : chute courte d'au plus ${pireChute.toFixed(2)} px — un sous-pas (${unPas.toFixed(2)} px), le recul assumé du tir au fer`);
   }
 
-  // --- Le cochonnet : trajectoire de demi-portée, roulé vif -----------
+  // --- Le cochonnet : cloche douce, et il s'arrête un peu après --------
+  // Lot 6 bis. Il ne suit plus la demi-portée : son vol est plus lent, et
+  // il roule un dixième de la distance (jamais plus de 1,20 m) au lieu des
+  // cinq ou six mètres qu'il parcourait.
   {
-    const D = 6;   // une distance de la table de calibrage
-    const air = D * pm, cible = { x: T.W / 2, y: utile - air };
-    const c = corpsDonnee(T, "coch", cible, {});
-    const r = rejouer(T, c);
-    const attImages = Math.round(volDonnee("demi", D).duree * 60);
-    const attRoule = CALIB.demi[D][1] * pm * T.cochVif;
-    const roule = Math.hypot(r.arret.x - r.chute.x, r.arret.y - r.chute.y);
-    verif(Math.abs(c.r - 0.02 * 275) < 1e-9 && c.mass === 0.35 && c.kind === "coch", `cochonnet : rayon ${c.r}, masse ${c.mass}, genre ${c.kind}`);
-    verif(Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y) <= 1, `cochonnet à ${D} m : chute à ${Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y).toFixed(3)} px de la visée`);
-    verif(Math.abs(r.chute.images - attImages) === 0, `cochonnet à ${D} m : ${r.chute.images} images de vol, celles de la demi-portée (${attImages})`);
-    verif(Math.abs(roule - attRoule) <= 0.05 * attRoule + perte, `cochonnet à ${D} m : roulé ${roule.toFixed(0)} px contre ${attRoule.toFixed(0)} px (demi-portée × cochVif ${T.cochVif})`);
+    const c0 = corpsDonnee(T, "coch", { x: T.W / 2, y: utile - 6 * pm }, {});
+    verif(Math.abs(c0.r - 0.02 * 275) < 1e-9 && c0.mass === 0.35 && c0.kind === "coch", `cochonnet : rayon ${c0.r}, masse ${c0.mass}, genre ${c0.kind}`);
+    let pireEcart = 0, pireRoule = 0, oùEcart = 0;
+    for (let D = 6; D <= 10.001; D += 0.5) {
+      const air = D * pm, cible = { x: T.W / 2, y: utile - air };
+      const c = corpsDonnee(T, "coch", cible, {});
+      const r = rejouer(T, c);
+      const roule = Math.hypot(r.arret.x - r.chute.x, r.arret.y - r.chute.y) / pm;
+      const vise = Math.min(1.2, 0.10 * D);
+      const ecart = Math.abs(roule - vise);
+      if (ecart > pireEcart) { pireEcart = ecart; oùEcart = D; }
+      pireRoule = Math.max(pireRoule, roule);
+      if (Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y) > 1) {
+        verif(false, `cochonnet à ${D} m : chute à ${Math.hypot(r.chute.x - cible.x, r.chute.y - cible.y).toFixed(3)} px de la visée`);
+      }
+      // la cloche du cochonnet est plus lente que celle d'une boule
+      if (!(volDonnee("coch", D).duree > volDonnee("demi", D).duree * 1.1)) {
+        verif(false, `cochonnet à ${D} m : vol de ${volDonnee("coch", D).duree.toFixed(3)} s contre ${volDonnee("demi", D).duree.toFixed(3)} s pour la demi-portée`);
+      }
+    }
+    verif(true, `cochonnet, 6 à 10 m : chute à 1 px de la visée, vol plus lent qu'une demi-portée (${volDonnee("coch", 7.5).duree.toFixed(3)} s contre ${volDonnee("demi", 7.5).duree.toFixed(3)} s à 7,5 m)`);
+    verif(pireEcart <= 0.05, `cochonnet : arrêt à un dixième de la distance, au pire ${(pireEcart * 100).toFixed(1)} cm d'écart (à ${oùEcart} m)`);
+    verif(pireRoule <= 1.2, `cochonnet : roulé d'au plus ${pireRoule.toFixed(2)} m, jamais plus de 1,20 m`);
     // La donnée doit couvrir toute la zone légale du cochonnet : sinon le
     // lancer serait nul à tous les coups, ou le fond du terrain inatteignable.
     let court = null, loin = null;
