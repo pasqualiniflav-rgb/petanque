@@ -185,7 +185,10 @@ window.PETANQUE_APP = true;
   let fige = 0, saut = 0;
   Date.now = () => (fige || vrai()) + saut;
   window.BANC.gelerTour = () => { fige = vrai(); return fige; };
-  window.BANC.degelerTour = () => { fige = 0; };
+  // En dégelant, on REPREND où on s'était arrêté : sinon l'horloge du tour
+  // bondit de tout le temps passé gelé, et le jeu croit avoir une seconde
+  // de retard à rattraper (lot 6 quater).
+  window.BANC.degelerTour = () => { if (fige) { saut -= vrai() - fige; fige = 0; } };
   // Sauter dans le temps du tour : les vingt secondes du chronomètre
   // s'écoulent d'un coup, sans attendre.
   window.BANC.sauterTour = ms => { saut += ms; return saut; };

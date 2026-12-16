@@ -653,6 +653,45 @@ Le cochonnet garde la cloche et l'arrêt du lot 6 bis (un dixième de la distanc
 4. **Trouvé en passant, corrigé : deux joueurs pouvaient recevoir le même identifiant.** Il était fait de la milliseconde et d'un tirage sur mille ; à neuf joueurs, une table sur trente voyait deux identités se confondre — même identifiant, donc même numéro de maillot, et le jeu ne les distinguait plus. C'est ce qui faisait échouer `tests/figures.js` une fois sur quinze. Trente bits de hasard : trente exécutions d'affilée sans un échec.
 5. **La durée du vol se mesure mal côté prototype.** Son premier état relevé est déjà une image après le lâcher : les « chute (s) » du tableau en héritent d'un biais systématique de 2 à 5 %. Les durées de roulé et les durées totales, elles, sont datées des deux côtés et tombent à 0,0 %.
 
+
+## 🏹 Lot 6 quater — le départ immédiat et le rebond *(mission-lancer-donnee.md)*
+
+Troisième essai au téléphone, vidéo du 16 décembre. Deux défauts, deux corrections — aucune n'a demandé de passer à la 3D.
+
+### 1. La boule part tout de suite
+
+Entre le doigt levé et le départ de la boule, l'écran restait figé 1,2 s. Mesuré avec les jalons du compteur `?mesure` (ajoutés pour ça) : la moitié était le `startAt` de 600 ms, l'autre moitié la relecture de l'état partagé — un aller-retour Firebase — pendant laquelle **plus rien n'était dessiné**, le rendu principal se taisant dès que `animating` passe à vrai.
+
+Trois corrections :
+
+- **L'élan du bras du prototype**, 0,22 s, commence à l'instant du lâcher et tient l'écran : le bras part de sa position de concentration (−0,9 rad) vers l'angle du coup, en `lerp(a0, a1, k²)` comme `elancer`. La caméra, elle, ne bouge pas pendant l'élan : elle garde sa visée et ne repart qu'avec la boule.
+- **`startAt` = lâcher + 0,22 s.** L'élan sert de délai de propagation : ce n'est plus une attente en plus, c'est le geste.
+- **La relecture de l'état court PENDANT l'élan**, au lieu de le précéder. Elle reste (c'est elle qui empêche deux joueurs de lancer en même temps), mais elle ne retient plus l'image.
+
+Et le premier pas de physique appartient désormais au top départ, pas à l'image d'après — sans quoi la boule attendait encore une image dans la main.
+
+### 2. Le rebond de la plombée
+
+Le lot 6 ter a donné à la plombée le rebond du prototype. Mais la hauteur DESSINÉE était reconstruite comme si la boule faisait toujours son grand vol depuis le cercle : vitesse faible, distance grande, la formule rendait **4,38 m de haut pour un rebond de 3 cm**. Et la caméra de vol, qui monte avec la boule (1,75 m + 0,55 × hauteur), bondissait de 2,34 m en une image.
+
+La hauteur se calcule maintenant **à l'envers, depuis la chute** : le corps emporte déjà `vz`, sa vitesse verticale au moment où il touchera le sable, et `air`, ce qu'il lui reste à parcourir. À `u` images de la chute, la hauteur vaut `r + vz·u − g·u²/2`. Exact, et la même formule pour le grand vol que pour le rebond — qui n'est qu'un petit vol de trois centimètres. Les corps sans vitesse verticale (la fronde) gardent l'ancienne reconstruction.
+
+### Preuves du lot 6 quater
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| La boule part tout de suite | `?mesure`, Chrome, processeur ralenti ×4, six lancers : **le bras part 7 à 12 ms après le doigt levé**, la boule quitte la main à **221–231 ms** (le top), la première image du vol est calculée à **221 à 251 ms** (médiane 225). **Avant : 611 à 644 ms** (médiane 638), écran figé du début à la fin |
+| Ce qui coûte au lâcher | avant / après, au ×4 : état relu **1–12 ms** (lecture locale du banc ; sur le téléphone, c'est l'aller-retour réseau, qui court maintenant pendant l'élan), annonce envoyée **1–12 ms**, premier pas de physique **≈1 ms**. Le reste est l'élan, 220 ms, voulu |
+| Les appareils restent ensemble | deux clients : B apprend le lancer **3,87 s** après A (le banc n'a pas de flux temps réel, il sonde toutes les 4 s ; le vrai jeu pousse en ~200 ms), part aussitôt, **reprend 2,68 s sur le temps réel** (quatre pas par image) et s'arrête **au même endroit au bit près** — 214 pas contre 215, écart 0,000000 px. Même résultat avec 500 ms de retard ajouté sur ses lectures |
+| Le rebond reste au sol | plombée à 6,5 m, image par image contre le prototype : **2,6 cm d'écart** sur la hauteur dessinée en fonction du chemin parcouru (11,1 cm en fonction du temps — c'est la demi-image qui sépare les deux échantillonnages, et la boule descend alors à 7,5 m/s). Sommet du rebond **3,0 cm contre 2,9**, durée 0,167 s contre 0,150 (une image d'échantillonnage) |
+| La caméra ne saute plus | pendant le rebond elle reste entre **1,775 et 1,791 m** ; son plus grand pas sur tout le vol vaut **6,8 cm par image**. **Avant : 1,77 à 4,16 m, un pas de 2,34 m** |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | pour Flavio, avec `?mesure` |
+
+### Ce qui reste
+
+- **La relecture de l'état partagé peut encore retarder le vol sur le téléphone.** Elle court pendant l'élan, donc l'écran vit ; mais si l'aller-retour Firebase dépasse 220 ms, le vol attend d'autant. Le supprimer voudrait dire lancer sur l'état local et ne vérifier qu'après — au risque que deux joueurs lancent en même temps. À arbitrer si l'essai au téléphone le montre encore.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

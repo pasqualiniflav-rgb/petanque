@@ -14,10 +14,17 @@
 </head>
 <body>
 <div class="rangee">
-  <div class="client"><div class="nom">CLIENT A — MARIUS (il vise)</div><iframe id="a" src="banc-visee.html?client=a"></iframe></div>
-  <div class="client"><div class="nom">CLIENT B — FANNY (elle regarde)</div><iframe id="b" src="banc-visee.html?client=b"></iframe></div>
+  <div class="client"><div class="nom">CLIENT A — MARIUS (il vise)</div><iframe id="a"></iframe></div>
+  <div class="client"><div class="nom">CLIENT B — FANNY (elle regarde)</div><iframe id="b"></iframe></div>
 </div>
 <script>
+  // Les deux clients héritent des réglages de la page : `?reel&mesure` sur
+  // celle-ci les allume des deux côtés.
+  {
+    const q = location.search ? '&' + location.search.slice(1) : '';
+    document.getElementById('a').src = 'banc-visee.html?client=a' + q;
+    document.getElementById('b').src = 'banc-visee.html?client=b' + q;
+  }
   window.A = () => document.getElementById('a').contentWindow;
   window.B = () => document.getElementById('b').contentWindow;
   // Les deux terrains, côte à côte, dans une seule image : la preuve que la

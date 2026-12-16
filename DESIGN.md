@@ -142,6 +142,10 @@ Messages passagers : plaque émaillée, sur le terrain comme ailleurs.
   **en haut du terrain, sous la plaque de score** — jamais en bas, où elle
   couvrirait le joueur. Elle accompagne le didacticiel ; passé lui, elle
   attend un réglage personnel (« Ligne d'aide », éteint par défaut).
+- **Au lâcher, rien n'attend.** Le bras part dans la dixième de seconde qui
+  suit le doigt levé (l'élan du prototype, 0,22 s), et c'est lui qui couvre
+  le temps d'annoncer le coup aux autres appareils. Jamais d'image figée
+  entre le geste et la boule.
 - Boule en vol (tir) : grossit nettement, son ombre se détache au sol,
   fine traînée — on doit *voir* qu'elle vole.
 - **Le joueur est dans l'image** : au repos comme pendant la visée, on le

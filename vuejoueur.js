@@ -17,6 +17,7 @@ export const CAM_VISEE = { p: [0.36, 3.8, -3.4], t: [0.01, 0, 8.3] };
 export const VUE = { w: 1.65, h: 1.0, cy: 0.46 };
 export const ZOOM_VISEE = 1.45;      // la focale pendant la concentration
 const NEAR = 0.12;
+const G_PX = 9.81;             // la pesanteur du prototype (m/s²)
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -117,22 +118,38 @@ export function majRetour(r, dt) {
 }
 
 // La hauteur d'une boule en vol, en mètres. Le moteur ne porte pas de
-// hauteur, et on ne lui en ajoute pas : AUCUN nouveau champ ne part dans
-// l'état partagé. On la reconstruit de ce qu'on a — la distance déjà
-// parcourue depuis le cercle, ce qu'il reste de vol, et la vitesse :
-//   vol total = parcouru + restant ; durée = vol / vitesse, à 60 images/s ;
-//   sommet d'une parabole = g·(durée/2)²/2 ; la cloche vaut 4·t·(1−t).
-function hauteurDeVol(b, v, T) {
+// hauteur : on la reconstruit de ce qu'on a.
+//
+// DEUX VOLS, DEUX FORMULES. Le grand vol, du cercle au point de chute, se
+// déduit de la distance déjà parcourue, de ce qu'il reste et de la vitesse
+// — une cloche de plusieurs mètres. Le REBOND, lui, part du sol avec sa
+// propre vitesse verticale : trois ou quatre centimètres. Les confondre
+// faisait dessiner, pendant le rebond d'une plombée, une cloche de quatre
+// mètres — et la caméra de vol, qui monte avec la boule, sautait avec elle.
+export function hauteurDeVol(b, v, T) {
   const rm = b.r / v.pm;
   if (!(b.air > 0)) return rm;
-  const dep = { x: v.x0, y: v.y0 };
-  const fait = Math.hypot(b.x - dep.x, b.y - dep.y);
-  const total = fait + b.air;
-  if (total <= 0) return rm;
   const vit = Math.hypot(b.vx || 0, b.vy || 0);
   if (vit <= 0) return rm;
+  // LA PARABOLE EXACTE, remontée de la fin. Le corps emporte `vz`, sa
+  // vitesse verticale au moment où il touchera le sable (lot 6 ter), et
+  // `air`, ce qu'il lui reste à parcourir. À `u` images de la chute, la
+  // hauteur vaut donc r + vz·u − g·u²/2 — rien à deviner, et la même
+  // formule pour le grand vol comme pour le rebond, qui n'est qu'un petit
+  // vol de trois centimètres.
+  if (b.vz > 0) {
+    const g = (G_PX * v.pm) / 3600;              // pixels par image²
+    const u = b.air / vit;                       // images avant la chute
+    return Math.max(rm, (b.r + b.vz * u - (g * u * u) / 2) / v.pm);
+  }
+  // Sans vitesse verticale (la fronde, les corps d'avant le lot 6 ter) :
+  // vol total = parcouru + restant ; durée = vol / vitesse, à 60 images/s ;
+  // sommet d'une parabole = g·(durée/2)²/2.
+  const fait = Math.hypot(b.x - v.x0, b.y - v.y0);
+  const total = fait + b.air;
+  if (total <= 0) return rm;
   const duree = total / vit / 60;
-  const sommet = 1.2265 * duree * duree;         // g/2 × (durée/2)²
+  const sommet = (G_PX / 8) * duree * duree;     // g/2 × (durée/2)²
   const t = fait / total;                        // 0 au départ, 1 à la chute
   return Math.max(rm, sommet * 4 * t * (1 - t));
 }

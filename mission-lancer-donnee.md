@@ -381,3 +381,36 @@ Jusqu'ici, les preuves comparaient le jeu au prototype à l'arrivée (où la bou
 | Rien d'autre n'a cassé | les onze bancs passent ; ceux dont les références changent avec la physique (portées, carreau, bots, mortes) donnent l'ancienne et la nouvelle valeur, et les bots gardent leur ordre (Fada plus précis que Pointeur, plus précis que Fanny) |
 | Les courbes se superposent | pour les six lancers du tableau, position et vitesse de la boule à chaque image, jeu et prototype superposés, à 60 et à 30 images par seconde : écart d'au plus 5 cm et 5 % |
 | Sur le téléphone | essai de Flavio avec `?mesure`, sans enregistrement d'écran puis avec |
+
+## Lot 6 quater : le départ immédiat et le rebond
+
+Ajouté le 16 décembre 2026, après le troisième essai au téléphone (vidéo de 31 s, plombée). À faire avant le lot 7. Aucun de ces deux défauts ne vient du calcul à plat : ils se corrigent sans passer à la 3D.
+
+### 1. La boule part tout de suite, comme dans le prototype
+
+Dans la vidéo, l'écran reste figé 1,2 s entre le doigt levé et le départ de la boule. Le prototype enchaîne aussitôt l'élan du bras (0,22 s, `elancer` dans le source), puis le vol.
+
+- Une part est voulue : le lancer local attend `startAt = maintenant + 600 ms`, pour que tous les appareils partent ensemble, et rien n'est dessiné pendant cette attente.
+- L'autre part (environ 0,6 s) n'est pas expliquée. À mesurer avec `?mesure` : ajouter au compteur le temps entre le doigt levé et la première image du vol, et le coût de ce qui se passe au lâcher (copie de l'état, envoi, rendus React, premières images du vol).
+
+À faire :
+
+- Au lâcher, le lanceur voit aussitôt l'élan du prototype (0,22 s), puis le vol. Plus d'écran figé.
+- `startAt` = moment du lâcher + 0,22 s : l'élan sert de délai de propagation. Un appareil qui reçoit l'annonce en retard part tout de suite et rattrape le temps perdu (accumulateur, quatre pas au plus par image) ; la suite des pas ne change pas.
+- Supprimer la part non expliquée.
+
+### 2. Le rebond de la plombée
+
+Le lot 6 ter a ajouté le rebond du prototype : une plombée touche le sol, repart de quelques centimètres, puis retombe. Mais la hauteur dessinée (`hauteurDeVol`, dans `vuejoueur.js`) est reconstruite comme si la boule faisait toujours son grand vol depuis le cercle : distance parcourue depuis le cercle plus le vol restant, à la vitesse du moment. Après la chute, la vitesse est faible et la distance grande : la formule donne une cloche de plusieurs mètres. Calculé sur une plombée à 6,5 m : jusqu'à 4,4 m de haut dessinés pendant un rebond qui en fait 4 cm. La caméra de vol, qui monte avec la hauteur de la boule (1,75 m + 0,55 × hauteur), saute avec elle.
+
+À faire : la hauteur d'un rebond se calcule depuis le point où il commence, avec sa propre vitesse verticale (au plus vz²/2g, environ 4 cm). La secousse de la plombée reste celle du prototype.
+
+### Preuves du lot 6 quater
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| La boule part tout de suite | `?mesure` : temps du doigt levé à la boule qui quitte la main, au plus 0,25 s dans Chrome avec le processeur ralenti ×4 ; tableau de ce qui coûte au lâcher, avant et après |
+| Les appareils restent ensemble | deux clients : écart de départ du vol mesuré ; un client qui reçoit l'annonce 0,5 s en retard rattrape et finit au même endroit, au bit près |
+| Le rebond reste au sol | hauteur dessinée et hauteur de la caméra, image par image, pendant une plombée à 6,5 m : la courbe du jeu superposée à celle du prototype, rebond compris (au plus 5 cm) |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | essai de Flavio avec `?mesure` |

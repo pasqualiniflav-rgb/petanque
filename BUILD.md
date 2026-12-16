@@ -132,6 +132,16 @@ le banc les vérifie à chaque exécution.
 `window.MESURE.corpsReleve()` donne la même chose côté jeu — le corps
 lancé, pas de physique par pas.
 
+`window.MESURE.jalons()` date le lâcher : `lâcher`, `état relu`, `annonce
+envoyée`, `élan` (la première image du bras qui part), `top` (la boule
+quitte la main) et `vol` (le premier pas de physique). Le compteur en
+affiche le total, « départ N ms ». C'est ce relevé qui a fait tomber les
+1,2 s de l'essai du 16 décembre à 225.
+
+`banc-deux-clients.html` passe ses propres réglages aux deux cadres :
+`banc-deux-clients.html?reel&mesure` allume le mode réel et le compteur
+des deux côtés.
+
 ## Tests numériques de la physique
 
 `tests/portees.js` rejoue des lancers hors navigateur sur les deux
