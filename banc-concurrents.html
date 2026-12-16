@@ -408,13 +408,26 @@ if (!ROLE) {
     lache[second] = Math.round(performance.now() - t0); cadre(second).BANC.lancer(hasard[second]);
     // Attendre que tout soit retombé : plus de lancer en cours, plus
     // d'animation, plus d'écriture en route.
+    // Et que chacun ait eu la réponse à sa réservation, et le temps de
+    // recevoir l'état de la base : un client à 3,5 s de latence apprend
+    // tout 3,5 s après les autres. Si les écrans ne s'accordent jamais,
+    // on s'arrête au bout de 40 s et le cas échoue.
     await attendre(2500);
-    const fin = await jusqua(async () => {
+    const repondu = () => ["a", "b"].every(id => {
+      const l = cadre(id).BANC.journal.find(x => x.conditionnelle);
+      return !l || l.statut !== undefined;     // (un jeu sans réservation n'en attend pas)
+    });
+    const pose = async () => {
       const st = await lire();
-      if (!st || st.enCours || !tous.every(w => !w.BANC.occupe())) return null;
-      const r = JSON.stringify(resume(st)); await attendre(1500);          // … et que ça ne bouge plus
-      const st2 = await lire();
-      return st2 && JSON.stringify(resume(st2)) === r && tous.every(w => !w.BANC.occupe()) ? st2 : null;
+      return st && !st.enCours && repondu() && tous.every(w => !w.BANC.occupe())
+        && tous.every(w => pareil(resume(w.BANC.etat()), resume(st))) ? st : null;
+    };
+    const fin = await jusqua(async () => {
+      const st = await pose();
+      if (!st) return null;
+      await attendre(1500);                                               // … et que ça ne bouge plus
+      const st2 = await pose();
+      return st2 && pareil(resume(st2), resume(st)) ? st2 : null;
     }, 40000, 200);
     clearInterval(guet);
     const base = resume(fin || await lire());

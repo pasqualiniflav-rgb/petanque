@@ -1465,7 +1465,10 @@ async function requeteBornee(url, opts, ms) {
 //     d'arbitre.
 // Seul un refus EXPLICITE, avec la fiche d'un autre lancer du même tour,
 // fait un perdant.
-export async function reserverLancer(code, cle, fiche, { essais = 2, delai = 4000, pause = 500 } = {}) {
+// Chaque essai a six secondes pour répondre : une réponse lente reste une
+// réponse, et celle-ci vaut d'être attendue — sur la vraie base, un refus
+// met déjà une seconde et demie à revenir par un réseau à 800 ms.
+export async function reserverLancer(code, cle, fiche, { essais = 2, delai = 6000, pause = 500 } = {}) {
   const url = urlLancers(code, cle);
   let raison = "réseau";
   for (let i = 0; i < essais; i++) {
