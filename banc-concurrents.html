@@ -249,7 +249,7 @@ if (!ROLE) {
     $("btVerif").disabled = true;
     const lignes = [];
     const code = "BANC-VERIF-" + Math.random().toString(36).slice(2, 8).toUpperCase();
-    const place = `${DB}/petanque-lancers/${code}/1.json`;
+    const place = `${DB}/petanque/lancers-${code}/1.json`;
     const essai = async (nom, attendu, faire) => {
       const l = { nom, attendu };
       try {
@@ -265,7 +265,7 @@ if (!ROLE) {
     const un = await essai("écriture conditionnelle, place vide", "200", () => ecrire("premier"));
     const deux = await essai("la même, place prise", "412 + la fiche « premier »", () => ecrire("second"));
     const trois = await essai("lecture de la place", "200 + la fiche « premier »", () => fetch(place));
-    const quatre = await essai("effacement de la partie d'essai", "200", () => fetch(`${DB}/petanque-lancers/${code}.json`, { method: "DELETE" }));
+    const quatre = await essai("effacement de la partie d'essai", "200", () => fetch(`${DB}/petanque/lancers-${code}.json`, { method: "DELETE" }));
     const cinq = await essai("lecture après effacement", "200 + null", () => fetch(place));
     const bon = un.statut === 200 && deux.statut === 412 && /premier/.test(deux.corps || "")
       && trois.statut === 200 && /premier/.test(trois.corps || "") && quatre.statut === 200 && cinq.corps === "null";
@@ -450,7 +450,7 @@ if (!ROLE) {
       for (const id of ["a", "b", "c"]) $(id).src = "about:blank";
       await attendre(300);
       await fetch(`${DB}/petanque/${code}.json`, { method: "DELETE" }).catch(() => {});
-      await fetch(`${DB}/petanque-lancers/${code}.json`, { method: "DELETE" }).catch(() => {});
+      await fetch(`${DB}/petanque/lancers-${code}.json`, { method: "DELETE" }).catch(() => {});
     }
     return sortie;
   }

@@ -124,13 +124,13 @@ window.fetch = async (url, opts) => {
   if (!u.includes("firebasedatabase.app")) return vraiFetch(url, opts);
   await trainer();
   // LES RÉSERVATIONS DE LANCER (lot 6 sexies) vivent hors du nœud de la
-  // partie, à `petanque-lancers/<code>/<version>`. Le banc les range à
+  // partie, à `petanque/lancers-<code>/<version>`. Le banc les range à
   // part (`bancres.…`), pour que `BANC.base` ne contienne toujours que des
   // parties, et il fait ce que fait Firebase d'une écriture
   // conditionnelle : acceptée si la place est vide, refusée (412) sinon,
   // avec la fiche en place.
-  if (u.includes("/petanque-lancers/")) {
-    const place = "bancres." + decodeURIComponent(u.split("/petanque-lancers/")[1].split(".json")[0]);
+  if (u.includes("/petanque/lancers-")) {
+    const place = "bancres." + decodeURIComponent(u.split("/petanque/lancers-")[1].split(".json")[0]);
     const methode = (opts && opts.method) || "GET";
     if (methode === "DELETE") {
       for (const k of Object.keys(localStorage)) if (k === place || k.startsWith(place + "/")) localStorage.removeItem(k);

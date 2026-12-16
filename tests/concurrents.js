@@ -67,8 +67,8 @@ console.log("=== La réservation d'un lancer ===");
   const b = baseDeBanc(); globalThis.fetch = b.fetch;
   const v = await reserverLancer("PLATANE", "1000", fiche("a"), vite);
   ok(v.verdict === "gagne", "place vide : gagné");
-  ok(b.journal.length === 1 && b.journal[0].conditionnelle && b.journal[0].place === "petanque-lancers/PLATANE/1000",
-     "une seule requête, conditionnelle, à petanque-lancers/<code>/<version> — hors du nœud de la partie");
+  ok(b.journal.length === 1 && b.journal[0].conditionnelle && b.journal[0].place === "petanque/lancers-PLATANE/1000",
+     "une seule requête, conditionnelle, à petanque/lancers-<code>/<version> — à côté du nœud de la partie, pas dedans");
 }
 // 2. Un autre l'a déjà : perdu, et on reçoit SA fiche — donc son lancer.
 {
@@ -78,7 +78,7 @@ console.log("=== La réservation d'un lancer ===");
   const v = await reserverLancer("PLATANE", "1000", fb, vite);
   ok(v.verdict === "perdu" && v.gagnant.jeton === fa.jeton && v.gagnant.par === "a" && !!v.gagnant.thrown,
      "place prise : perdu, avec la fiche du gagnant (son lancer, et qui l'a lancé)");
-  ok(JSON.parse(b.places.get("petanque-lancers/PLATANE/1000")).jeton === fa.jeton, "la place n'a pas été réécrite");
+  ok(JSON.parse(b.places.get("petanque/lancers-PLATANE/1000")).jeton === fa.jeton, "la place n'a pas été réécrite");
 }
 // 3. Une autre version du tapis, une autre place : pas de conflit.
 {
@@ -191,9 +191,9 @@ console.log("\n=== Nouvelle partie ===");
   await reserverLancer("PLATANE", "1001", fiche("a"), vite);
   await reserverLancer("OLIVIER", "1000", fiche("a"), vite);
   const fait = await effacerReservations("PLATANE");
-  ok(fait && !b.places.has("petanque-lancers/PLATANE/1000") && !b.places.has("petanque-lancers/PLATANE/1001"),
+  ok(fait && !b.places.has("petanque/lancers-PLATANE/1000") && !b.places.has("petanque/lancers-PLATANE/1001"),
      "les réservations de la partie sont effacées");
-  ok(b.places.has("petanque-lancers/OLIVIER/1000"), "celles des autres parties restent");
+  ok(b.places.has("petanque/lancers-OLIVIER/1000"), "celles des autres parties restent");
 }
 
 console.log(ko ? `\n${ko} échec(s).` : "\nTout passe.");

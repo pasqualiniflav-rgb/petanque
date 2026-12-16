@@ -742,7 +742,7 @@ Trou trouvé à la vérification du lot 6 quinquies. Quand deux appareils lança
 
 ### 1. La réservation
 
-Au lâcher, en même temps que l'annonce et sans l'attendre, l'appareil **réserve la boule** : une écriture qui ne passe que si la place est vide (`if-match: null_etag`), à `petanque-lancers/<code>/<version du tapis de départ>` — hors du nœud de la partie, que `saveGame` réécrit en entier. Le premier arrivé l'obtient. Les autres reçoivent un refus (412) qui contient la fiche du gagnant, donc **son lancer** : le perdant n'a rien à attendre du flux, où sa propre annonce a pu recouvrir celle du gagnant.
+Au lâcher, en même temps que l'annonce et sans l'attendre, l'appareil **réserve la boule** : une écriture qui ne passe que si la place est vide (`if-match: null_etag`), à `petanque/lancers-<code>/<version du tapis de départ>` — à côté du nœud de la partie, que `saveGame` réécrit en entier, pas dedans. Le premier arrivé l'obtient. Les autres reçoivent un refus (412) qui contient la fiche du gagnant, donc **son lancer** : le perdant n'a rien à attendre du flux, où sa propre annonce a pu recouvrir celle du gagnant.
 
 - **Réservation obtenue** : rien ne change.
 - **Réservation refusée** : l'appareil n'écrit plus rien pour ce lancer. Il arrête son vol et joue celui du gagnant depuis le début, à vitesse normale, comme un second client, avec un mot sur l'ardoise : « Fanny a lancé en même temps : c'est son lancer qui compte. »

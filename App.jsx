@@ -1436,10 +1436,14 @@ async function saveGame(code, st) {
 //
 // La place porte la version de l'état d'où part le lancer : deux
 // appareils qui lancent depuis le même tapis visent la même place. Elle
-// vit HORS du nœud de la partie, que `saveGame` réécrit en entier.
-const CHEMIN_LANCERS = "petanque-lancers";
+// vit HORS du nœud de la partie, que `saveGame` réécrit en entier — mais
+// SOUS `petanque/`, à côté de lui : les règles de la base n'ouvrent que
+// cette branche (vérifié le 17 décembre 2026 : une place à la racine est
+// refusée, 401). Le préfixe est en minuscules, et un code de partie est
+// toujours mis en majuscules : aucune partie ne peut porter ce nom.
+const PREFIXE_LANCERS = "lancers-";
 const urlLancers = (code, cle) =>
-  `${DB_URL}/${CHEMIN_LANCERS}/${encodeURIComponent(code)}` +
+  `${DB_URL}/petanque/${encodeURIComponent(PREFIXE_LANCERS + code)}` +
   (cle === undefined ? "" : `/${encodeURIComponent(cle)}`) + ".json";
 export const jetonNeuf = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
