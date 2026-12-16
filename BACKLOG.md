@@ -692,6 +692,50 @@ La hauteur se calcule maintenant **à l'envers, depuis la chute** : le corps emp
 
 - **La relecture de l'état partagé peut encore retarder le vol sur le téléphone.** Elle court pendant l'élan, donc l'écran vit ; mais si l'aller-retour Firebase dépasse 220 ms, le vol attend d'autant. Le supprimer voudrait dire lancer sur l'état local et ne vérifier qu'après — au risque que deux joueurs lancent en même temps. À arbitrer si l'essai au téléphone le montre encore.
 
+
+## 🌐 Lot 6 quinquies — ne jamais attendre le réseau, et la caméra du prototype au lâcher *(mission-lancer-donnee.md)*
+
+Quatrième essai au téléphone, 19 h 24, iPhone en 4G avec un VPN. Deux défauts, et un ajout de Flavio en cours de route : la fin du lancer attendait le réseau elle aussi.
+
+### 1. Un lancer ne demande plus rien au réseau — ni avant, ni après
+
+**Avant.** Au lâcher, le jeu relisait la partie sur Firebase avant de construire la boule ; à l'arrêt, il la relisait encore avant de publier et de rendre la main. En 4G avec un VPN, chaque aller-retour dure une demi-seconde : le vol partait en retard, puis rattrapait le temps perdu en accéléré — d'où le cochonnet qui apparaissait déjà haut en l'air.
+
+**Maintenant.** Le lancer part de l'état local, que le flux temps réel tient à jour. L'annonce est envoyée sans qu'on l'attende. À l'arrêt, l'état est posé à l'écran, la main rendue, et la publication part dans la foulée. La relecture se fait **après**, et sert à deux choses :
+
+- **les joueurs arrivés pendant le vol** : on vient d'écrire par-dessus leur arrivée, on les remet et on republie — personne ne perd sa place pour un vol de trois secondes ;
+- **deux appareils qui ont lancé la même boule** : chacun a écrit l'état ENTIER, construit sur le même tapis de départ, avec une boule de plus et un décompte de moins. Rien ne s'additionne : la dernière écriture l'emporte, et il reste à adopter ce que Firebase détient pour que les deux écrans finissent pareil. `integrer` rejoue au passage le lancer qu'on n'a pas vu.
+
+**Et le rattrapage accéléré disparaît.** Un appareil qui apprend le coup en retard le joue à sa vitesse, en retard. La boule part de la main ; elle n'apparaît jamais déjà en l'air.
+
+### 2. La caméra du prototype au lâcher
+
+Elle restait figée sur la visée pendant l'élan, puis sautait d'un coup à la caméra de vol. Maintenant, dès que la boule est construite — quelques millisecondes après le doigt levé — la caméra glisse de la visée vers **la caméra de vol**, et le zoom revient à 1 avec la loi du prototype (`lerp(zoom, 1, 1 − e^(−3·dt))`), de part et d'autre de la transition.
+
+Trois détails ont fait la différence entre « ça glisse » et « ça glisse sans à-coup » :
+
+- la courbe **arrive en mouvement**, à la vitesse de la boule, et non à l'arrêt ;
+- elle arrive **là où le suivi se tient vraiment** : un lissage de position traîne derrière sa cible d'une longueur fixe, `v·dt/(1 − e^(−k·dt))`. Viser la position idéale faisait ralentir la caméra presque à l'arrêt au moment du départ, le temps que le lissage reprenne son retard ;
+- ce qui **reste de l'image** quand la courbe se termine en son milieu est donné au lissage ordinaire, sinon cette image-là n'avance qu'à moitié.
+
+### Preuves du lot 6 quinquies
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| Le lanceur n'attend pas le réseau | six lancers dont un cochonnet, **800 ms de latence ajoutée à chaque lecture ET chaque écriture**. Processeur à vitesse normale : la boule quitte la main à **221 à 223 ms** (médiane 222) — c'est l'élan du prototype, 220 ms, et rien d'autre : **le réseau ne coûte plus une milliseconde**. Processeur ralenti ×4 : 222 à 344 ms (médiane 283), l'écart étant l'ordonnancement des images d'un navigateur au quart de sa vitesse |
+| Ce que le jeu ajoute, lui | du doigt levé à la boule construite : **0 à 38 ms**. De la boule arrêtée à la main rendue : **0,1 à 12,3 ms** — la publication et la relecture sont parties derrière |
+| Le vol n'est jamais rattrapé en accéléré | sur ces lancers, l'avance de la simulation sur le temps réel reste de **+17 à +78 ms**, soit un à quatre pas — le plafond d'une image, jamais un rattrapage. Chez un second client qui reçoit l'annonce en retard : **217 pas en 3,583 s** pour 3,617 s de simulation, et la même arrivée que le lanceur **au bit près** (écart 0,000000 px) |
+| La caméra ne saute plus | pas et vitesse relevés image par image, du lâcher à l'arrêt, sur six lancers : **aucun saut**. Le seul rapport supérieur à 2 tombe à chaque fois sur l'image où la caméra **change de sens** (fin du roulé, début du retour) et où le pas passe par son minimum — l'inverse d'un saut |
+| Le zoom suit le prototype | taux de décroissance mesuré **3,005 à 3,041 par seconde** contre 3,000 pour le prototype ; courbes superposées, écart maximal **0,002 à 0,013** sur une course de 1,45 à 1 (0,5 à 2,9 %) |
+| Un conflit se règle proprement | A lance ; 50 ms plus tard B écrit son annonce par-dessus. Après coup : **une seule boule de plus sur le terrain** (2 → 3), **un seul décompte** (3 → 2), une seule réplique, `enCours` retombé, et **les deux écrans sur le même état** |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | pour Flavio, en 4G, avec et sans VPN, avec `?mesure` |
+
+### Ce qui reste
+
+- **Le banc n'a pas de flux temps réel** : son second client découvre les lancers par le sondage, toutes les quatre secondes. Le conflit à 50 ms se prouve donc au niveau de ce que les deux appareils se disputent vraiment — l'état partagé —, pas en laissant deux boucles de jeu tomber au même instant.
+- **Les mesures au processeur ralenti ×4 sont bruitées** par la machine du banc : d'une série à l'autre, la même mesure va de 222 à 344 ms. Le chiffre qui ne bouge pas, lui, c'est celui du jeu : 0 à 38 ms au lâcher, 0,1 à 12,3 ms à l'arrêt.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

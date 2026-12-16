@@ -146,6 +146,14 @@ Messages passagers : plaque émaillée, sur le terrain comme ailleurs.
   suit le doigt levé (l'élan du prototype, 0,22 s), et c'est lui qui couvre
   le temps d'annoncer le coup aux autres appareils. Jamais d'image figée
   entre le geste et la boule.
+- **Un lancer ne demande jamais rien au réseau** — ni avant, ni après. Il
+  part de l'état qu'on a sous la main et rend la main dès la boule arrêtée ;
+  la relecture, les joueurs arrivés entre-temps et le départage de deux
+  appareils qui ont lancé la même boule se règlent après, sans retenir une
+  image.
+- **Un vol ne se rejoue jamais en accéléré.** Un appareil qui apprend le
+  coup en retard le joue à sa vitesse, en retard : la boule part de la
+  main, elle n'apparaît pas déjà en l'air.
 - Boule en vol (tir) : grossit nettement, son ombre se détache au sol,
   fine traînée — on doit *voir* qu'elle vole.
 - **Le joueur est dans l'image** : au repos comme pendant la visée, on le

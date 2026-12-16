@@ -113,9 +113,16 @@ window.BANC_REEL = /(^|[?&])reel(=|&|$)/.test(location.search);
   window.cancelAnimationFrame = n => vivants.delete(n);
 })();
 const vraiFetch = window.fetch.bind(window);
+// LA LATENCE DU RÉSEAU, simulée. `?latence=800` ajoute 800 ms à chaque
+// lecture ET à chaque écriture de la base : c'est la 4G avec un VPN, et
+// c'est ce qui retenait le vol avant le lot 6 quinquies.
+window.BANC_LATENCE = (() => { const m = /[?&]latence=(\d+)/.exec(location.search); return m ? +m[1] : 0; })();
+const trainer = () => (window.BANC_LATENCE
+  ? new Promise(r => setTimeout(r, window.BANC_LATENCE)) : Promise.resolve());
 window.fetch = async (url, opts) => {
   const u = String(url);
   if (!u.includes("firebasedatabase.app")) return vraiFetch(url, opts);
+  await trainer();
   const cle = decodeURIComponent(u.split("/petanque/")[1].split(".json")[0]);
   if (!opts || !opts.method || opts.method === "GET") {
     const v = window.BANC.base[cle];
@@ -391,6 +398,26 @@ window.BANC.scene = async (metres) => {
   await dors(4600);   // le temps que le sondage reprenne l'état
   BANC.brancher();
   return JSON.stringify({ metres, cochonnet: st.mene.cochonnet, boules: st.mene.boules.length });
+};
+
+// UN LANCER CONCURRENT, écrit par CET appareil pour le tour en cours.
+// C'est ce que fait un second client qui lance la même boule au même
+// moment : il écrit son annonce par-dessus. On reprend le corps de
+// l'annonce en place, qu'on dévie un peu, pour que le lancer soit
+// visiblement un autre — et on lui donne son propre identifiant.
+window.BANC.annoncerConcurrent = (devie = 0.12) => {
+  const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+  if (!st.replay || !st.replay.thrown) return "aucune annonce à concurrencer";
+  const t = { ...st.replay.thrown };
+  const co = Math.cos(devie), si = Math.sin(devie);
+  const vx = t.vx * co - t.vy * si, vy = t.vx * si + t.vy * co;
+  t.vx = vx; t.vy = vy;
+  const id = Date.now();
+  st.replay = { id, startAt: id + 220, before: st.replay.before, thrown: t };
+  st.enCours = true;
+  st.rev = Math.max(Date.now(), (st.rev || 0) + 1);
+  BANC.base[cle] = JSON.stringify(st);
+  return JSON.stringify({ id, rev: st.rev });
 };
 
 // Un relevé de l'état PARTAGÉ : ce qui circule entre les appareils.

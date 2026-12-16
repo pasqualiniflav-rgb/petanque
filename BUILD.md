@@ -142,6 +142,12 @@ affiche le total, « départ N ms ». C'est ce relevé qui a fait tomber les
 `banc-deux-clients.html?reel&mesure` allume le mode réel et le compteur
 des deux côtés.
 
+`?latence=800` ajoute 800 ms à CHAQUE lecture et à chaque écriture de la
+base : c'est la 4G avec un VPN, et c'est ce qui retenait le vol avant le
+lot 6 quinquies. `BANC.annoncerConcurrent()` écrit une annonce rivale pour
+le tour en cours — ce que fait un second appareil qui lance la même boule
+au même moment.
+
 ## Tests numériques de la physique
 
 `tests/portees.js` rejoue des lancers hors navigateur sur les deux

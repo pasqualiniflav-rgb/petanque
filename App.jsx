@@ -544,9 +544,6 @@ const REBOND_MIN = 0.6;        // sous cette vitesse verticale, plus de rebond (
 const MASSE_BOULE = 1, MASSE_COCH = 0.04;
 const PAS_PHYS = 1 / 60;       // le pas de physique, fixe
 export const PAS_MAX = 4;      // au plus quatre pas joués par image
-// Le retard qu'on accepte de rattraper : au-delà, l'annonce est si vieille
-// qu'il vaut mieux sauter le vol que de le jouer en accéléré.
-export const RATTRAPAGE_MAX = 3;   // secondes
 // Les mêmes lois, dans les unités du moteur : pixels, et par image de
 // 1/60 s. `dec` est un freinage par image² ; `arret`, une vitesse par image.
 export function loisDe(T) {
@@ -2817,9 +2814,17 @@ export default function Petanque() {
     if (suiviRef.current && !suit && !cible && !retourRef.current) lancerRetourCamera();
     suiviRef.current = suit;
     if (retourRef.current && !cible) {
-      const { cam, fini } = majRetour(retourRef.current, dt);
+      const r = retourRef.current;
+      // Ce qui reste de l'image quand la courbe se termine en son milieu :
+      // on le donne au lissage ordinaire, sinon cette image-là n'avance
+      // qu'à moitié et la caméra a l'air d'hésiter.
+      const restant = Math.max(0, r.t + dt - r.D);
+      const { cam, fini } = majRetour(r, dt);
       camRef.current = cam;
-      if (fini) retourRef.current = null;
+      if (fini) {
+        retourRef.current = null;
+        if (restant > 1e-6) camRef.current = cameraVisee(T, corps, cible, camRef.current, restant);
+      }
     } else {
       retourRef.current = null;
       camRef.current = cameraVisee(T, corps, cible, camRef.current, dt);
@@ -2874,18 +2879,51 @@ export default function Petanque() {
   const ELAN = 0.22;                     // secondes
   const elanRef = useRef(null);
   const boucleElanRef = useRef(0);
-  const lancerElan = (coup, mode, cible) => {
+  // LE BRAS PART TOUT DE SUITE, avant même qu'on sache quelle boule part :
+  // c'est la première chose faite au lâcher, et elle ne coûte rien.
+  const lancerElan = (coup, mode) => {
     if (vueRef.current !== "joueur") return;
     elanRef.current = {
       t0: performance.now(),
       a0: -0.9,                          // le bras est en arrière, concentré
       a1: COUPS_DONNEE[coup] ? COUPS_DONNEE[coup].theta : 0.45,
       mode: mode === "tir" ? "tir" : "point",
-      // la caméra ne bouge pas pendant l'élan : elle tient sa visée, et
-      // ne repart qu'avec la boule — comme dans le prototype
-      cible,
+      corps: null,
     };
     if (!boucleElanRef.current) boucleElanRef.current = requestAnimationFrame(pasElan);
+  };
+  // LA CAMÉRA SUIT, dès que le corps est construit — quelques
+  // millisecondes plus tard. Elle glisse alors de la visée vers la caméra
+  // de vol, et le zoom revient à 1 avec la loi du prototype, de façon à
+  // être arrivée pile au moment où la boule part. Le passage se fait par
+  // la même courbe que le retour (lot 6 bis) : elle part à la vitesse
+  // qu'a la caméra — nulle ici, la visée était posée.
+  const armerCameraElan = (corps, T) => {
+    const e = elanRef.current;
+    if (!e || !corps || !T) return;
+    e.corps = corps;
+    if (camRef.current) {
+      const c = camRef.current, v = vitCamRef.current;
+      const w = cameraVoulue(T, [corps], null);
+      const reste = Math.max(0.05, ELAN - (performance.now() - e.t0) / 1000);
+      // ELLE ARRIVE EN MOUVEMENT, et à la bonne place. Le suivi de vol est
+      // un lissage de position : il traîne derrière la boule d'une longueur
+      // fixe, v·dt/(1 − e^(−k·dt)), et avance alors à la vitesse de la
+      // boule. C'est CETTE place et CETTE vitesse que l'élan vise. Viser la
+      // position idéale faisait ralentir la caméra presque à l'arrêt au
+      // moment du départ, le temps que le lissage reprenne son retard.
+      const pm = T.L / T.metres, k = 60 / pm;
+      const vw = [corps.vx * k, 0, -corps.vy * k];        // m/s, repère du monde
+      const n = Math.hypot(vw[0], vw[2]) || 1;
+      const dt = 1 / 60, traine = (n * dt) / (1 - Math.exp(-3.4 * dt));
+      const dec = [(vw[0] / n) * traine, 0, (vw[2] / n) * traine];
+      const vf = { p: vw.slice(), t: vw.slice() };
+      retourRef.current = retourNeuf(
+        { p: c.p.slice(), t: c.t.slice(), zoom: c.zoom || 1, secousse: c.secousse || 0 },
+        { p: v.p.slice(), t: v.t.slice() },
+        { p: [w.p[0] - dec[0], w.p[1], w.p[2] - dec[2]],
+          t: [w.t[0] - dec[0], w.t[1], w.t[2] - dec[2]], zoom: 1 }, reste, vf);
+    }
   };
   const arreterElan = () => {
     cancelAnimationFrame(boucleElanRef.current);
@@ -2900,7 +2938,8 @@ export default function Petanque() {
     const dt = dtCamera();
     majEffets(effetsRef.current, dt);
     const T = terrainDe(g);
-    avancerCamera(T, [], e.cible || null, dt);
+    avancerCamera(T, e.corps ? [e.corps] : [], null, dt);
+    MESURE.camera(camRef.current, "élan");
     const lui = g.players.find(p => p.id === nextToPlay(g));
     dessinerVueJoueur(cv.getContext("2d"), g, makeBodies(g), null, T, {
       largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
@@ -3304,7 +3343,7 @@ export default function Petanque() {
         // temps écoulé en contient, quatre au plus.
         const dtR = dtCamera();
         temps += dtR;
-        accu = Math.min(accu + Math.min(dtR, PAS_PHYS * PAS_MAX), RATTRAPAGE_MAX);
+        accu += Math.min(dtR, PAS_PHYS * PAS_MAX);
         let moving = true, ceTour = 0;
         while (accu >= PAS_PHYS && ceTour < PAS_MAX) {
           avantPas(bodies);
@@ -3356,7 +3395,10 @@ export default function Petanque() {
     // avoir traîné sur le réseau. Une horloge décalée ne doit pas pour
     // autant faire attendre dix secondes.
     const retard = revoir ? 0 : Date.now() - (g.replay.startAt || 0);
-    accu = PAS_PHYS + Math.min(RATTRAPAGE_MAX, Math.max(0, retard) / 1000);
+    // Comme chez le lanceur : on joue à vitesse normale depuis le début.
+    // Un appareil qui reçoit l'annonce tard a du retard sur le lanceur, et
+    // le garde ; son résultat n'en est pas moins le même, au bit près.
+    accu = PAS_PHYS;
     if (retard >= 0) requestAnimationFrame(loop);
     else setTimeout(() => requestAnimationFrame(loop), Math.min(1500, -retard));
   }, [poserAnimating, figer, rattraper]);
@@ -3806,17 +3848,15 @@ export default function Petanque() {
     // le top départ annoncé aux autres appareils, et le compteur `?mesure`.
     const lache = Date.now();
     MESURE.jalon("lâcher");
-    lancerElan(donnee ? donnee.coup : modeV === "tir" ? "tir" : "demi",
-               modeV === "tir" || (donnee && donnee.coup === "tir") ? "tir" : "point",
-               donnee ? donnee.cible : null);
     poserAnimating(true);
-    // Revérifier avec la dernière version : quelqu'un a pu jouer entre-temps.
-    // Cette lecture part MAINTENANT et court pendant l'élan : c'est elle qui
-    // figeait l'écran une demi-seconde avant le lot 6 quater.
-    const latest = (await loadGame(code)) || game;
-    MESURE.jalon("état relu");
+    // L'ÉTAT LOCAL SUFFIT POUR PARTIR. Le flux temps réel le tient à jour ;
+    // on ne demande plus rien au réseau avant de lancer. En 4G avec un VPN,
+    // cette lecture-là prenait une demi-seconde, et le vol partait en retard
+    // avant de rattraper en accéléré — la boule apparaissait déjà en l'air.
+    // La vérification n'est pas abandonnée : elle est reportée au commit,
+    // où elle départage proprement deux lancers concurrents (voir `commit`).
+    const latest = gameRef.current || game;
     if (latest.phase !== "playing" || nextToPlay(latest) !== pid) {
-      setGame(latest);
       arreterElan(); poserAnimating(false);
       botRef.current = "";
       if (pid === meId && !me?.bot) setNotice("Le jeu a évolué entre-temps — vérifie que c'est bien ton tour.");
@@ -3825,24 +3865,26 @@ export default function Petanque() {
     // Un autre client a déjà annoncé ce lancer et n'a pas fini de le jouer :
     // on s'efface, sauf si ça dure trop (lanceur disparu)
     const annonceRecente = latest.enCours && !(enCoursVuRef.current && Date.now() - enCoursDepuisRef.current > 8000);
-    if (annonceRecente) { setGame(latest); arreterElan(); poserAnimating(false); botRef.current = ""; return; }
+    if (annonceRecente) { arreterElan(); poserAnimating(false); botRef.current = ""; return; }
     const lanceur = latest.players.find(p => p.id === pid);
     if (!lanceur) { arreterElan(); poserAnimating(false); return; }
     setNotice("");
-    const st = structuredClone(latest);
-    const Ts = terrainDe(st);
-    const bodies = makeBodies(st);
+    // LE BRAS D'ABORD : il part avant tout le reste, et ne dépend de rien.
+    lancerElan(donnee ? donnee.coup : modeV === "tir" ? "tir" : "demi",
+               modeV === "tir" || (donnee && donnee.coup === "tir") ? "tir" : "point");
+    MESURE.jalon("élan lancé");
+    const Ts = terrainDe(latest);
     // L'ivresse ne touche plus au geste (décision des joueurs : le flou
     // suffit) ; seule l'imprécision naturelle du lancer demeure, et elle
     // grandit avec la force.
-    const ivresse = Math.min(6, (st.drinks && st.drinks[lanceur.team]) || 0);
+    const ivresse = Math.min(6, (latest.drinks && latest.drinks[lanceur.team]) || 0);
     let genre, thrown;
     if (donnee) {
       // LE POINT DE CHUTE est tiré ICI, une seule fois, sur l'appareil du
       // lanceur — exactement comme le bruit angulaire de la fronde. Ensuite
       // tout est déterministe : les autres appareils rejouent le corps reçu,
       // sans rien savoir ni de la cible ni de la concentration.
-      genre = !st.mene.cochonnet ? "coch" : donnee.coup;
+      genre = !latest.mene.cochonnet ? "coch" : donnee.coup;
       thrown = lancerDonnee(Ts, genre, donnee.cible, donnee.s,
                             genre === "coch" ? { pid } : { team: lanceur.team, pid });
     } else {
@@ -3850,9 +3892,15 @@ export default function Petanque() {
       const noise = (Math.random() - 0.5) * 3 * (powerV / 100) * echelle;
       const puissance = Math.min(100, Math.max(25, powerV));
       const rad = ((angleV + noise) * Math.PI) / 180;
-      genre = !st.mene.cochonnet ? "coch" : modeV === "tir" ? "tir" : "point";
+      genre = !latest.mene.cochonnet ? "coch" : modeV === "tir" ? "tir" : "point";
       thrown = corpsLance(Ts, genre, puissance, rad, genre === "coch" ? { pid } : { team: lanceur.team, pid });
     }
+    // LA CAMÉRA PREND LE RELAIS : elle sait maintenant quelle boule part,
+    // donc où elle doit se trouver quand celle-ci quittera la main.
+    armerCameraElan(thrown, Ts);
+    MESURE.jalon("corps prêt");
+    const st = structuredClone(latest);
+    const bodies = makeBodies(st);
     bodies.push({ ...thrown });
     // Annonce immédiate du lancer : les autres appareils le rejouent en direct,
     // au même top départ — la physique déterministe garantit le même résultat
@@ -3872,7 +3920,7 @@ export default function Petanque() {
     const annonce = structuredClone(latest);
     annonce.replay = { id: replayMeta.id, startAt: replayMeta.startAt, before: replayMeta.before, thrown };
     annonce.enCours = true; // levé par le commit
-    saveGame(code, annonce); // sans attendre
+    saveGame(code, annonce);   // sans attendre : rien ne retient le vol
     MESURE.jalon("annonce envoyée");
     // Le canvas peut manquer (écran d'accueil, partie terminée) : le lancer
     // doit aboutir quand même, sinon la partie reste figée sur ce coup.
@@ -3902,7 +3950,7 @@ export default function Petanque() {
         // Mais le RETARD DE DÉPART, lui, reste dû : un appareil qui reçoit
         // l'annonce en retard le rattrape, quatre pas par image, jusqu'à
         // retomber en phase. La suite des pas ne change pas.
-        accu = Math.min(accu + Math.min(dtL, PAS_PHYS * PAS_MAX), RATTRAPAGE_MAX);
+        accu += Math.min(dtL, PAS_PHYS * PAS_MAX);
         let tp = MESURE.debutPart();
         let moving = true, ceTour = 0;
         while (accu >= PAS_PHYS && ceTour < PAS_MAX) {
@@ -3968,8 +4016,10 @@ export default function Petanque() {
     const retard = Date.now() - replayMeta.startAt;
     // Le premier pas appartient au TOP DÉPART : on le met d'avance dans
     // l'accumulateur, sans quoi la boule attend encore une image avant de
-    // quitter la main.
-    accu = PAS_PHYS + Math.max(0, retard) / 1000;
+    // quitter la main. Et RIEN DE PLUS : un vol ne se rejoue jamais en
+    // accéléré. S'il part en retard, il reste en retard — la boule part de
+    // la main, elle n'apparaît pas déjà en l'air.
+    accu = PAS_PHYS;
     // L'élan tient l'écran JUSQUE-LÀ : on ne l'arrête qu'au moment où le
     // vol prend la main. L'arrêter plus tôt — à la fin des vérifications,
     // deux millisecondes après le lâcher — rendait l'écran figé qu'on
@@ -3981,15 +4031,20 @@ export default function Petanque() {
       // minuteur n'est qu'un filet, si la boucle s'était arrêtée
       elanRef.current.demarrer = demarrer;
       elanRef.current.quand = replayMeta.startAt;
+      // Deux chemins vers le top départ : l'image d'élan qui le franchit,
+      // et ce minuteur, réglé dessus. Le premier qui y arrive gagne — sur
+      // un téléphone chargé, les images peuvent être espacées de cent
+      // millisecondes, et le minuteur, lui, tombe juste.
       const attendu = demarrer;
       setTimeout(() => {
         const e = elanRef.current;
         if (e && e.demarrer === attendu) { e.demarrer = null; attendu(); }
-      }, -retard + 50);
+      }, -retard);
     } else setTimeout(demarrer, -retard);
   }
 
   async function commit(st, bodies, thrown, replayMeta, pid, auto) {
+    MESURE.jalon("arrêt");
     const Ts = terrainDe(st);
     const DEP = departDe(Ts);
     const wasCochThrow = !st.mene.cochonnet;
@@ -3998,6 +4053,7 @@ export default function Petanque() {
     if (wasCochThrow && (dCoch < Ts.cochMin || (Ts.cochMax && dCoch > Ts.cochMax))) {
       poserAnimating(false);
       randomizeAim();
+      MESURE.jalon("main rendue");
       botRef.current = ""; // un bot doit pouvoir le relancer
       const encore = structuredClone(st); encore.enCours = false;
       // LA RÉPLIQUE DU COUP PRÉCÉDENT MEURT ICI. `st` est une copie de
@@ -4054,19 +4110,47 @@ export default function Petanque() {
         newMene(st, st.mene.firstTeam, st.mene.num + 1);
       }
     }
-    // Quelqu'un a pu rejoindre la table pendant le lancer : on le garde
-    const frais = await loadGame(code);
-    if (frais) for (const p of frais.players) {
-      if (!st.players.some(q => q.id === p.id)) {
-        st.players.push(p);
-        if (st.mene && st.mene.left[p.id] === undefined) st.mene.left[p.id] = 0;
-      }
-    }
+    // RIEN N'ATTEND LE RÉSEAU, NI AU DÉBUT NI À LA FIN DU LANCER. L'état
+    // est posé à l'écran et la main rendue tout de suite ; la publication
+    // part dans la foulée, sans qu'on l'attende. La relecture — celle qui
+    // récupère les joueurs arrivés pendant le vol et qui départage deux
+    // appareils ayant lancé la même boule — se fait APRÈS, et ne retient
+    // plus une seule image.
     if (finMene) figer(bodies, st.rev, true, true); // on laisse voir le tapis final
     setGame(st);
     poserAnimating(false);
     randomizeAim();
-    if (!(await saveGame(code, st))) setNotice("Échec de synchronisation — le jeu réessaiera.");
+    MESURE.jalon("main rendue");
+    const publie = saveGame(code, st).catch(() => false);
+    publie.then(async (ok) => {
+      if (!ok) { setNotice("Échec de synchronisation — le jeu réessaiera."); return; }
+      const frais = await loadGame(code);
+      if (!frais) return;
+      // Les joueurs arrivés PENDANT le lancer : notre état ne les connaît
+      // pas, et on vient de l'écrire par-dessus le leur. On les remet, et
+      // on republie — personne ne perd sa place pour un vol de trois
+      // secondes.
+      const neufs = frais.players.filter(p => !st.players.some(q => q.id === p.id));
+      if (neufs.length) {
+        const avec = structuredClone(gameRef.current || st);
+        for (const p of neufs) {
+          if (!avec.players.some(q => q.id === p.id)) {
+            avec.players.push(p);
+            if (avec.mene && avec.mene.left[p.id] === undefined) avec.mene.left[p.id] = 0;
+          }
+        }
+        setGame(avec);
+        saveGame(code, avec);
+        return;
+      }
+      // DEUX APPAREILS ONT LANCÉ LA MÊME BOULE. Chacun a écrit l'état
+      // ENTIER, construit sur le même tapis de départ : la dernière
+      // écriture l'emporte, et elle ne contient qu'une boule de plus et
+      // qu'un décompte de moins — rien ne s'additionne. Il reste à adopter
+      // ce que Firebase détient pour que les deux écrans finissent pareil ;
+      // `integrer` rejouera au passage le lancer qu'on n'a pas vu.
+      if ((frais.rev || 0) > (st.rev || 0)) integrer(frais);
+    });
   }
 
   // Partager le lien de la partie : la feuille de partage du téléphone si

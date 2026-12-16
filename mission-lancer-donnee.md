@@ -414,3 +414,39 @@ Le lot 6 ter a ajouté le rebond du prototype : une plombée touche le sol, repa
 | Le rebond reste au sol | hauteur dessinée et hauteur de la caméra, image par image, pendant une plombée à 6,5 m : la courbe du jeu superposée à celle du prototype, rebond compris (au plus 5 cm) |
 | Rien d'autre n'a cassé | les onze bancs passent |
 | Sur le téléphone | essai de Flavio avec `?mesure` |
+
+## Lot 6 quinquies : ne jamais attendre le réseau, et la caméra du prototype au lâcher
+
+Ajouté le 16 décembre 2026, après le quatrième essai au téléphone (19 h 24, cochonnet, iPhone en 4G avec un VPN actif). À faire avant le lot 7.
+
+Ce qu'on voit sur la vidéo : doigt levé, puis 0,4 s où presque rien ne bouge (l'élan du bras est caché sous les boutons, la caméra reste figée sur la visée), puis d'un coup la caméra a dézoomé et le cochonnet est déjà haut dans son vol.
+
+Deux écarts avec le prototype, qui n'a pas de réseau et ne fige jamais la caméra :
+
+- **Le vol attend encore le réseau.** Le lot 6 quater a fait de l'élan (0,22 s) le délai de propagation, en supposant un aller-retour Firebase plus court. En 4G avec un VPN, il est bien plus long : le vol part en retard, puis rattrape le temps réel en accéléré. D'où le cochonnet qui apparaît déjà en l'air.
+- **La caméra reste figée pendant l'élan,** puis passe d'un coup de la visée au vol. Dans le prototype, dès que le doigt se lève, le zoom revient à 1 en douceur (`G.zoom = lerp(G.zoom, 1, 1 − e^(−3·dt))`) et la caméra glisse vers la caméra de vol, sans saut.
+
+### 1. Le lanceur ne dépend plus du réseau
+
+*Ajout de Flavio, en cours de lot : à la fin d'un lancer, le lanceur relit aussi la partie sur Firebase (`loadGame`) avant de publier l'état et de rendre la main. Même règle : aucune attente réseau ni au début ni à la fin d'un lancer ; les joueurs arrivés pendant le lancer se fusionnent après, sans bloquer l'écran. À prouver avec les 800 ms de latence.*
+
+- Sur l'appareil du lanceur, l'élan puis le vol partent sur l'état local, à l'instant du lâcher, sans attendre aucune lecture ni écriture Firebase. L'annonce et la vérification partent en même temps et se règlent pendant le vol.
+- Si la vérification échoue (l'état local n'était plus à jour, ou un autre appareil a lancé à sa place au même moment), le lancer gagnant, celui de Firebase, remplace proprement le lancer local. Écrire comment, et le prouver.
+- Les autres appareils jouent le lancer reçu dès réception, à vitesse normale depuis le début, sans rattrapage accéléré. Ils ont un peu de retard sur le lanceur ; le résultat reste identique au bit près.
+
+### 2. La caméra du prototype au lâcher
+
+- Dès le lâcher, le zoom revient à 1 avec la loi du prototype, pendant l'élan, et la caméra enchaîne sur la caméra de vol sans rupture.
+- La règle de continuité du lot 6 bis (aucun pas de caméra plus de deux fois plus grand que le précédent) vaut maintenant du lâcher à l'arrêt de la dernière boule, cochonnet compris.
+- La première image du vol montre la boule qui quitte la main, jamais une boule déjà en l'air.
+
+### Preuves du lot 6 quinquies
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le lanceur n'attend pas le réseau | Chrome, processeur ralenti ×4, 800 ms de latence ajoutée à chaque lecture et écriture Firebase : temps du doigt levé à la boule qui quitte la main, au plus 0,25 s, sur six lancers dont un cochonnet |
+| Le vol n'est jamais rattrapé en accéléré | sur ces six lancers, chez le lanceur et chez un second client : au plus un pas de physique par 1/60 s écoulée, de la première à la dernière image |
+| La caméra ne saute plus | pas de caméra et zoom image par image, du lâcher à l'arrêt : aucun rapport supérieur à 2 ; courbe du zoom superposée à celle du prototype |
+| Un conflit se règle proprement | deux clients qui lancent la même boule à 50 ms d'écart : un seul lancer reste, les deux écrans finissent sur le même état, rien n'est compté deux fois |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | essai de Flavio en 4G, avec et sans VPN, avec `?mesure` |

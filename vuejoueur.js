@@ -99,20 +99,31 @@ export function cameraVisee(T, corps, cible, precedent, dt) {
 // vitesse maximale : c'est la coupure qu'on voit. On fait donc du retour
 // un mouvement à part — une courbe d'Hermite qui PART à la vitesse qu'avait
 // la caméra (aucune cassure) et arrive à l'arrêt sur la vue de visée.
-export function retourNeuf(depart, vitesse, arrivee, duree) {
-  return { d: depart, v: vitesse, a: arrivee, D: duree || 1, t: 0 };
+// `vitesse` : la vitesse qu'a la caméra au départ (m/s) ; `vitesseFin` :
+// celle qu'elle doit avoir en arrivant. L'une évite la cassure au début, et
+// l'autre à la fin — sans quoi la caméra s'arrête net avant de repartir.
+export function retourNeuf(depart, vitesse, arrivee, duree, vitesseFin) {
+  return { d: depart, v: vitesse, a: arrivee, D: duree || 1, t: 0,
+           vf: vitesseFin || { p: [0, 0, 0], t: [0, 0, 0] },
+           zoom: depart.zoom || 1 };
 }
 export function majRetour(r, dt) {
-  r.t = Math.min(r.D, r.t + (dt || 1 / 60));
+  const pas = dt || 1 / 60;
+  r.t = Math.min(r.D, r.t + pas);
   const u = r.D > 0 ? r.t / r.D : 1, u2 = u * u, u3 = u2 * u;
-  // h00 + h01 = 1 : la position est une interpolation, plus la tangente de départ
-  const h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2;
+  // h00 + h01 = 1 : la position est une interpolation, plus les deux tangentes
+  const h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
   const p = [], t = [];
   for (let i = 0; i < 3; i++) {
-    p.push(lerp(r.d.p[i], r.a.p[i], h01) + h10 * r.v.p[i] * r.D);
-    t.push(lerp(r.d.t[i], r.a.t[i], h01) + h10 * r.v.t[i] * r.D);
+    p.push(lerp(r.d.p[i], r.a.p[i], h01) + (h10 * r.v.p[i] + h11 * r.vf.p[i]) * r.D);
+    t.push(lerp(r.d.t[i], r.a.t[i], h01) + (h10 * r.v.t[i] + h11 * r.vf.t[i]) * r.D);
   }
-  return { cam: { p, t, zoom: lerp(r.d.zoom || 1, r.a.zoom || 1, h01),
+  // LA FOCALE, elle, ne suit pas la courbe : elle garde la loi du
+  // prototype — lerp(zoom, cible, 1 − e^(−3·dt)) — et la garde AUSSI à la
+  // sortie, puisque le lissage ordinaire applique la même. Le zoom traverse
+  // donc la transition sans s'en apercevoir.
+  r.zoom = lerp(r.zoom, r.a.zoom || 1, 1 - Math.exp(-pas * 3));
+  return { cam: { p, t, zoom: r.zoom,
                   secousse: (r.d.secousse || 0) * Math.exp(-r.t * 7) },
            fini: r.t >= r.D };
 }
