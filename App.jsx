@@ -706,23 +706,26 @@ export function etatVisee(V) {
   return { etat: V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble"), s };
 }
 
-// LE POINT DE CHUTE TIRÉ AU HASARD DANS LA ZONE LÉGALE. C'est ce qui
-// remplace, depuis le retrait de la fronde (lot 7), le couple (angle,
-// force) tiré au hasard : la boule « part toute seule », n'importe où dans
-// le terrain, et le joueur qui laisse filer le chronomètre est puni autant
-// qu'avant.
-//   - Boule : uniforme sur toute l'aire où une cible peut être POSÉE —
-//     les bornes de `viser` : un rayon de boule plus 4 px des lignes de
-//     côté, au moins un mètre devant le cercle, jusqu'à la ligne de fond.
-//   - Cochonnet : la zone légale est celle de la règle (6 à 10 m du
-//     cercle), et elle porte sur l'endroit où il S'ARRÊTE. On tire donc le
-//     point d'arrêt voulu — sa distance et son écart latéral —, et
-//     `chutePour` donne le point de chute qui l'y amène, SUR LA MÊME
-//     DIRECTION : exactement ce que fait `zoneDeChute`. (Convertir la
-//     seule composante en profondeur, puis décaler latéralement, allonge
-//     le lancer : 17 cm de trop au bord du terrain.)
+// LE POINT DE CHUTE TIRÉ AU HASARD. C'est ce qui remplace, depuis le
+// retrait de la fronde (lot 7), le couple (angle, force) tiré au hasard :
+// la boule « part toute seule », n'importe où dans le terrain, et le
+// joueur qui laisse filer le chronomètre est puni autant qu'avant.
+// (Décision de Flavio du 17 décembre, 16 h 18 : « il faut punir plus que
+// ça » — la première version visait la zone de chute du coup et posait la
+// boule à quelques dizaines de centimètres du cochonnet.)
+//   - Boule : uniforme sur TOUTE L'AIRE DE JEU — de deux mètres du cercle
+//     à la ligne de fond, sur toute la largeur —, SANS TENIR COMPTE du
+//     cochonnet. La boule peut donc finir loin, ou sortir.
+//   - Cochonnet : tiré dans la zone VALABLE (6 à 10 m du cercle), pour ne
+//     pas enchaîner les relances. La règle portant sur l'endroit où il
+//     S'ARRÊTE, on tire le point d'arrêt voulu — sa distance et son écart
+//     latéral — et `chutePour` donne le point de chute qui l'y amène, SUR
+//     LA MÊME DIRECTION : exactement ce que fait `zoneDeChute`. (Convertir
+//     la seule composante en profondeur, puis décaler latéralement,
+//     allonge le lancer : 17 cm de trop au bord du terrain.)
 // `rnd` pour les bancs ; sinon `Math.random`, sur le seul appareil qui
 // tient le chronomètre — exactement comme le bruit d'avant.
+export const RECUL_HASARD = 2;     // mètres : au plus près du cercle
 export function cibleAuHasard(T, mene, coup, rnd) {
   const r0 = rnd || Math.random;
   const DEP = departDe(T), pm = pxParMetre(T);
@@ -735,7 +738,7 @@ export function cibleAuHasard(T, mene, coup, rnd) {
     const chute = chutePour(T, "coch", d);
     return { x: DEP.x + (dx / d) * chute, y: DEP.y + (dy / d) * chute };
   }
-  const ymin = R_BOULE + 4, ymax = DEP.y - pm;
+  const ymin = R_BOULE + 4, ymax = DEP.y - RECUL_HASARD * pm;
   return { x, y: ymin + r0() * (ymax - ymin) };
 }
 
@@ -744,12 +747,13 @@ export function cibleAuHasard(T, mene, coup, rnd) {
 // la boule part avec la visée de cet instant — la cible du moment, et la
 // concentration du moment.
 // Sans cible posée, la boule part quand même, vers `defaut` — le point de
-// chute tiré au hasard par `cibleAuHasard` —, main libre : s = 1,7, la
-// plus grosse dispersion du jeu.
+// chute tiré au hasard par `cibleAuHasard` — et avec LA MAIN QUI TREMBLE :
+// s = 1,95, le haut de la plage de `concentration`, la pire main du jeu.
+export const S_TREMBLE = 1.95;
 export function lancerDuChrono(V, coup, defaut) {
   if (V && V.cible) return { coup, cible: { ...V.cible }, s: etatVisee(V).s };
   if (!defaut) return null;
-  return { coup, cible: { ...defaut }, s: 1.7 };
+  return { coup, cible: { ...defaut }, s: S_TREMBLE };
 }
 
 // LE CORPS LANCÉ À LA DONNÉE. Il part de

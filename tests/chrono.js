@@ -7,7 +7,7 @@
 // chute du coup, main libre.
 import { cleDuTour, nextToPlay, lancerDuChrono, etatVisee, concentration,
          lancerDonnee, dispersion, pxParMetre, TERRAINS, departDe, cibleAuHasard,
-         corpsDonnee, stepPhysics, volDonnee } from "../App.jsx";
+         corpsDonnee, stepPhysics, RECUL_HASARD, S_TREMBLE } from "../App.jsx";
 
 let ko = 0;
 const ok = (b, m) => { console.log((b ? "  ✓ " : "  ✗ ") + m); if (!b) ko++; };
@@ -89,15 +89,15 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   const cible = { x: TERRAINS.place.W / 2 + 60, y: departDe(TERRAINS.place).y - 7.5 * 275 };
 
   // 1. Sans cible posée, la boule part quand même : sur un point de chute
-  //    tiré au hasard dans la zone légale, main libre — s = 1,7, la plus
-  //    grosse dispersion du jeu. C'est ce qui remplace, au lot 7, le
+  //    tiré au hasard, et avec la MAIN QUI TREMBLE (s = 1,95, le haut de
+  //    la plage de `concentration`). C'est ce qui remplace, au lot 7, le
   //    couple (angle, force) tiré au hasard de la fronde.
   const mene = { cochonnet: { x: T.W / 2, y: departDe(T).y - 7 * 275 }, boules: [] };
   const defaut = { x: T.W / 2, y: departDe(T).y - 7 * 275 };
   for (const V of [{ cible: null, drag: false, ht: 0 }, null]) {
     const c = lancerDuChrono(V, "demi", defaut);
-    ok(c && c.cible.x === defaut.x && c.cible.y === defaut.y && c.s === 1.7 && c.coup === "demi",
-       `sans cible posée (${V ? "doigt levé" : "aucune visée"}) : la boule part sur la zone de chute, main libre`);
+    ok(c && c.cible.x === defaut.x && c.cible.y === defaut.y && c.s === S_TREMBLE && c.coup === "demi",
+       `sans cible posée (${V ? "doigt levé" : "aucune visée"}) : la boule part sur le point tiré au hasard, main qui tremble (s = ${S_TREMBLE})`);
   }
   ok(lancerDuChrono(null, "demi", null) === null,
      "sans cible ET sans cible par défaut : rien ne part");
@@ -165,9 +165,10 @@ console.log("\nLe point de chute tiré au hasard");
   let graine = 12345;
   const rnd = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
 
-  // --- Boule : uniforme sur l'aire où une cible peut être posée
+  // --- Boule : uniforme sur TOUTE L'AIRE DE JEU, de deux mètres du
+  //     cercle à la ligne de fond, sans tenir compte du cochonnet.
   const mene = { cochonnet: { x: T.W / 2, y: DEP.y - 7 * pm }, boules: [] };
-  const xmin = R + 4, xmax = T.W - R - 4, ymin = R + 4, ymax = DEP.y - pm;
+  const xmin = R + 4, xmax = T.W - R - 4, ymin = R + 4, ymax = DEP.y - RECUL_HASARD * pm;
   let dehors = 0, sx = 0, sy = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
   const N = 20000;
   for (let i = 0; i < N; i++) {
@@ -177,29 +178,37 @@ console.log("\nLe point de chute tiré au hasard");
     minx = Math.min(minx, c.x); maxx = Math.max(maxx, c.x);
     miny = Math.min(miny, c.y); maxy = Math.max(maxy, c.y);
   }
-  ok(dehors === 0, `boule : ${N} tirages, tous dans la zone légale (x ${xmin.toFixed(0)}–${xmax.toFixed(0)}, y ${ymin.toFixed(0)}–${ymax.toFixed(0)})`);
+  ok(dehors === 0, `boule : ${N} tirages, tous dans l'aire de jeu (x ${xmin.toFixed(0)}–${xmax.toFixed(0)}, y ${ymin.toFixed(0)}–${ymax.toFixed(0)}, soit ${RECUL_HASARD} m du cercle à la ligne de fond)`);
   ok(Math.abs(sx / N - (xmin + xmax) / 2) < (xmax - xmin) * 0.01 &&
      Math.abs(sy / N - (ymin + ymax) / 2) < (ymax - ymin) * 0.01,
      `boule : uniforme — moyenne (${(sx / N).toFixed(0)}, ${(sy / N).toFixed(0)}) pour un centre (${((xmin + xmax) / 2).toFixed(0)}, ${((ymin + ymax) / 2).toFixed(0)})`);
   ok(maxx - minx > (xmax - xmin) * 0.99 && maxy - miny > (ymax - ymin) * 0.99,
      `boule : le tirage couvre toute la zone (${(maxx - minx).toFixed(0)} × ${(maxy - miny).toFixed(0)} px pour ${(xmax - xmin).toFixed(0)} × ${(ymax - ymin).toFixed(0)})`);
 
-  // --- Le hasard porte bien : la boule part VRAIMENT n'importe où. On
-  //     mesure la distance au cochonnet d'un lancer complet, dispersion
-  //     comprise : elle doit s'étaler, pas se blottir autour du cochonnet.
+  // --- LA PREUVE DEMANDÉE PAR L'ORDRE DE MISSION : 200 lancers du chrono
+  //     sans cible posée, distance moyenne au cochonnet et part de boules
+  //     mortes. L'étalon est la FRONDE, mesurée à part sur 6135f9f avec
+  //     son propre tirage (angle et force au hasard, puis bruit angulaire) :
+  //     moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m.
   const coch = mene.cochonnet;
-  const dists = [];
-  for (let i = 0; i < 400; i++) {
-    const cible = cibleAuHasard(T, mene, "demi", rnd);
-    const b = corpsDonnee(T, "demi", cible, { team: "A" });
-    if (!b) continue;
-    const bs = [b]; let n = 0;
-    while (stepPhysics(bs, T) && n++ < 2000) {}
-    dists.push(Math.hypot(b.x - coch.x, b.y - coch.y) / pm);
+  {
+    const M = 200;
+    let somme = 0, morts = 0; const ds = [];
+    for (let i = 0; i < M; i++) {
+      const c = lancerDuChrono(null, "demi", cibleAuHasard(T, mene, "demi", rnd));
+      const b = lancerDonnee(T, "demi", c.cible, c.s, { team: "A" }, rnd);
+      const bs = [{ ...coch, r: 0.02 * 275, mass: 0.04, vx: 0, vy: 0, kind: "coch" }, b];
+      let n = 0; while (stepPhysics(bs, T) && n++ < 2000) {}
+      const d = Math.hypot(b.x - coch.x, b.y - coch.y) / pm;
+      ds.push(d); somme += d; if (b.dead) morts++;
+    }
+    ds.sort((a, b) => a - b);
+    const moy = somme / M, med = ds[M >> 1], pcMortes = (100 * morts) / M;
+    console.log(`    ${M} lancers du chrono sans cible : moyenne ${moy.toFixed(2)} m · médiane ${med.toFixed(2)} · ${pcMortes.toFixed(1)} % de mortes · ${ds[0].toFixed(2)} à ${ds[M-1].toFixed(2)} m`);
+    console.log(`    (fronde, 6135f9f : moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m)`);
+    ok(moy > 2, `boule : distance moyenne au cochonnet ${moy.toFixed(2)} m — au moins celle de la fronde (3,19 m)`);
+    ok(pcMortes > 5, `boule : ${pcMortes.toFixed(1)} % de mortes — le chrono punit au moins autant que la fronde (10 %)`);
   }
-  dists.sort((a, b) => a - b);
-  const med = dists[Math.floor(dists.length / 2)];
-  ok(med > 2, `boule : distance médiane au cochonnet ${med.toFixed(2)} m sur ${dists.length} lancers — la boule part vraiment n'importe où`);
 
   // --- Cochonnet : c'est la distance d'ARRÊT qui est réglementaire (6 à
   //     10 m). On vise donc le point d'ARRÊT et on le simule. Tolérance
@@ -220,8 +229,8 @@ console.log("\nLe point de chute tiré au hasard");
   ok(horsZone === 0, `cochonnet : 2 000 tirages, tous entre ${(T.cochMin / pm).toFixed(1)} et ${(T.cochMax / pm).toFixed(1)} m à 2 cm près (mesuré ${(dmin / pm).toFixed(2)} à ${(dmax / pm).toFixed(2)} m)`);
   ok(dmax - dmin > (T.cochMax - T.cochMin) * 0.9,
      `cochonnet : le tirage couvre la zone légale (${((dmax - dmin) / pm).toFixed(2)} m sur ${((T.cochMax - T.cochMin) / pm).toFixed(1)})`);
-  // ... et la main libre (s = 1,7) le fait sortir de temps en temps : le
-  //     jeu demande alors de relancer, comme pour un joueur.
+  // ... et la main qui tremble le fait sortir de temps en temps : le jeu
+  //     demande alors de relancer, comme pour un joueur.
   let relances = 0;
   for (let i = 0; i < 2000; i++) {
     const c = lancerDuChrono(null, "coch", cibleAuHasard(T, vide, "coch", rnd));
@@ -231,9 +240,9 @@ console.log("\nLe point de chute tiré au hasard");
     const d = Math.hypot(b.x - DEP.x, b.y - DEP.y);
     if (d < T.cochMin || d > T.cochMax) relances++;
   }
-  console.log(`    main libre (s = 1,7) : ${(100 * relances / 2000).toFixed(1)} % de cochonnets à relancer`);
+  console.log(`    main qui tremble (s = ${S_TREMBLE}) : ${(100 * relances / 2000).toFixed(1)} % de cochonnets à relancer`);
   ok(relances > 0 && relances < 2000 * 0.5,
-     `cochonnet : la main libre en fait rater ${(100 * relances / 2000).toFixed(1)} % — on relance, comme pour un joueur`);
+     `cochonnet : la main qui tremble en fait rater ${(100 * relances / 2000).toFixed(1)} % — on relance, comme pour un joueur`);
 }
 
 console.log(ko ? `\n${ko} échec(s).` : "\nTout passe.");
