@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { FIGURES, ORDRE_FIGURES, COUVRE_CHEFS, ORDRE_CHEFS, POLOS, ORDRE_POLOS, Portrait, figureValide } from "./figures.jsx";
 import { CHARTES, ORDRE_CHARTES, charteDe } from "./chartes.js";
-import { dessinerVueJoueur, cameraVisee, cameraVoulue, cameraRepos, deprojeter, projeter, vueDe,
+import { dessinerCoucheDecor, dessinerCoucheSol, dessinerCoucheDevant, vuePartagee,
+         cameraVisee, cameraVoulue, cameraRepos, deprojeter, projeter, vueDe,
          effetsNeufs, majEffets, semerPoussiere,
          retourNeuf, majRetour } from "./vuejoueur.js";
+import { dessinerDecor, cleDecor } from "./decor.js";
 
 // ------------------------------------------------------------------
 // Pétanque en ligne — jusqu'à 9 joueurs (3 équipes), temps réel.
@@ -2314,16 +2316,14 @@ export default function Petanque() {
     avancerCamera(T, e.corps ? [e.corps] : [], null, dt);
     MESURE.camera(camRef.current, "élan");
     const lui = g.players.find(p => p.id === nextToPlay(g));
-    dessinerVueJoueur(cv.getContext("2d"), g, makeBodies(g), null, T, {
-      largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
-      couleurs: TEAM_COLORS, cam: camRef.current,
-      traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
+    peindre(g, makeBodies(g), null, T, optsCouches({
+      charte: charteRef.current,
       mode: e.mode,
       // la loi du prototype : lerp(a0, a1, k²) — le bras accélère
       alpha: e.a0 + (e.a1 - e.a0) * k * k,
       tientLaBoule: true,
       figures: { lanceur: lui && lui.fig ? { ...lui.fig, team: lui.team } : null },
-    });
+    }));
     MESURE.image("élan");
     // Le vol prend la main SUR UNE IMAGE DE L'ÉLAN, dès que le top départ
     // est atteint : passer par un minuteur puis par une nouvelle demande
@@ -2476,7 +2476,53 @@ export default function Petanque() {
   const [gel, setGel] = useState(null);
   const gelRef = useRef(null);
   gelRef.current = gel;
-  const canvasRef = useRef(null);
+  const canvasRef = useRef(null);          // couche du milieu : sol et boules
+  const canvasDecorRef = useRef(null);     // couche de derrière : le décor
+  const canvasDevantRef = useRef(null);    // couche de devant : poussière et Marius
+  // Le décor ne se redessine que si la caméra a bougé (ou la fenêtre) :
+  // c'est la mise en cache demandée par le lot 7. On ne garde pas l'image,
+  // on garde la CLÉ — le canvas, lui, conserve ce qu'on y a peint.
+  const decorVuRef = useRef("");
+
+  // Un canvas qui change de taille — ou un écran qu'on quitte et qu'on
+  // retrouve — repart vide : le décor doit alors se repeindre.
+  useEffect(() => { decorVuRef.current = ""; }, [largeurVue, screen, game?.phase]);
+
+  // LES TROIS COUCHES, peintes dans l'ordre, avec LA MÊME CAMÉRA. C'est le
+  // seul endroit du jeu qui dessine le terrain : les quatre boucles (élan,
+  // vol du lanceur, rejeu, visée) passent toutes par ici.
+  const peindre = (st, corps, aim, T, opts) => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    // UNE SEULE VUE pour les trois : `vueDe` tire la secousse au hasard,
+    // trois appels décolleraient les couches l'une de l'autre.
+    const v = vuePartagee(T, opts);
+    // 1 — DERRIÈRE : le décor, seulement s'il a bougé. La part « décor »
+    // compte CHAQUE image, cache compris : c'est le coût réel de la
+    // couche. « décor peint » ne compte que les images qui la repeignent.
+    const cvD = canvasDecorRef.current;
+    if (cvD) {
+      const t = MESURE.debutPart();
+      const cle = cleDecor(opts.cam, opts.largeur, opts.hauteur, opts.densite);
+      if (cle === null || cle !== decorVuRef.current) {
+        dessinerCoucheDecor(cvD.getContext("2d"), v, opts, dessinerDecor);
+        decorVuRef.current = cle === null ? "" : cle;
+      }
+      MESURE.part("décor", t);
+    }
+    // 2 — AU MILIEU : le sol, les traces, les lignes, la visée, les boules.
+    dessinerCoucheSol(cv.getContext("2d"), v, st, corps, aim, T, opts);
+    // 3 — DEVANT : la poussière, puis Marius.
+    const cvA = canvasDevantRef.current;
+    if (cvA) dessinerCoucheDevant(cvA.getContext("2d"), v, opts);
+  };
+  // Les cotes et la caméra que les trois couches partagent.
+  const optsCouches = extra => ({
+    largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(),
+    couleurs: TEAM_COLORS, cam: camRef.current,
+    traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
+    ...extra,
+  });
   const gameRef = useRef(null);
   const replayedRef = useRef(null); // id du dernier lancer déjà animé sur cet appareil
   // La plus haute version que cet appareil a vue passer, MÊME IGNORÉE
@@ -2667,7 +2713,6 @@ export default function Petanque() {
     const who = g.players.find(p => p.id === g.replay.thrown.pid);
     poserAnimating(true);
     gesteRenduRef.current = { debut: 0, mode: g.replay.thrown?.tir ? "tir" : "point" };
-    const ctx = cv.getContext("2d");
     const marquer = !revoir; // un « Revoir » ne recreuse pas le terrain
     let pas = 0, temps = 0, accu = 0, rendu = false, retourImages = 0, premiereImage = 0;
     let prec = null;   // le pas N−1, pour le dessin entre deux pas
@@ -2729,13 +2774,11 @@ export default function Petanque() {
           // le geste dure deux dixièmes de seconde, au départ du lancer
           const gr = gesteRenduRef.current;
           const av = Math.max(0, Math.min(1, temps / 0.2));
-          dessinerVueJoueur(ctx, g, vus, null, Tg, {
-            largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
-            couleurs: TEAM_COLORS, cam: camRef.current,
-            traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
+          peindre(g, vus, null, Tg, optsCouches({
+            charte: charteRef.current,
             mode: gr.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lui && lui.fig ? { ...lui.fig, team: lui.team } : null },
-          });
+          }));
         }
         MESURE.image(retourRef.current ? "retour" : "vol");
         if (moving && pas < 1200) { requestAnimationFrame(loop); return; }
@@ -2980,7 +3023,6 @@ export default function Petanque() {
       // la caméra : figée pendant le geste, recentrée dès que le doigt se lève
       visee = { donnee: d, foc: V.drag ? V.foc : focDeVisee() };
     }
-    const ctx2 = cv.getContext("2d");
     {
       const lanceur = turnPlayer && turnPlayer.fig
         ? { ...turnPlayer.fig, team: turnPlayer.team } : null;
@@ -2994,14 +3036,12 @@ export default function Petanque() {
       majEffets(effetsRef.current, dt);
       avancerCamera(T, corpsVus, concentre ? V.cible : null, dt);
       MESURE.camera(camRef.current, retourRef.current ? "retour" : "visée");
-      dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
-        largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte,
-        couleurs: TEAM_COLORS, figures: { lanceur }, cam: camRef.current,
-        traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
+      peindre(game, corpsVus, visee, T, optsCouches({
+        charte, figures: { lanceur },
         mode: coupDuTour() === "tir" ? "tir" : "point",
         heading: V.cible ? Math.atan2((V.cible.x - departDe(T).x), (departDe(T).y - V.cible.y)) : 0,
         tientLaBoule: true,
-      });
+      }));
     }
   };
   useEffect(() => { dessinerRef.current(); },
@@ -3344,7 +3384,7 @@ export default function Petanque() {
     });
     // Le canvas peut manquer (écran d'accueil, partie terminée) : le lancer
     // doit aboutir quand même, sinon la partie reste figée sur ce coup.
-    const ctx = canvasRef.current ? canvasRef.current.getContext("2d") : null;
+    const auCanvas = () => !!canvasRef.current;
     let pas = 0;
     // Le lanceur voit EXACTEMENT la même séquence que les autres : même
     // caméra, même geste. Seule la source des corps diffère — ici on simule,
@@ -3391,7 +3431,7 @@ export default function Petanque() {
         if (pas && !premiereImage) { premiereImage = 1; MESURE.jalon("vol"); }
         MESURE.part("physique", tp);
         tp = MESURE.debutPart();
-        if (ctx) {
+        if (auCanvas()) {
           // LE DESSIN ENTRE DEUX PAS : la caméra et les corps dessinés
           // partagent la même position interpolée. La physique n'a rien vu.
           const vus = corpsDessines(bodies, prec, moving ? accu / PAS_PHYS : 1, tampon);
@@ -3402,13 +3442,11 @@ export default function Petanque() {
           avancerCamera(Ts, vus, null, dtL);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
           const av = Math.max(0, Math.min(1, temps / 0.2));
-          dessinerVueJoueur(ctx, st, vus, null, Ts, {
-            largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
-            couleurs: TEAM_COLORS, cam: camRef.current,
-            traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
+          peindre(st, vus, null, Ts, optsCouches({
+            charte: charteRef.current,
             mode: gesteRenduRef.current.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lanceur.fig ? { ...lanceur.fig, team: lanceur.team } : null },
-          });
+          }));
         }
         MESURE.part("dessin", tp);
         MESURE.image(retourRef.current ? "retour" : "vol");
@@ -4438,11 +4476,23 @@ export default function Petanque() {
             ...S.cadreTerrain,
             ...ivresseStyle(ivresseNiveau),
           }}>
-            <canvas ref={canvasRef}
+            {/* LES TROIS COUCHES DU LOT 7, une seule caméra. Derrière le
+                décor enrichi (en cache tant que la caméra ne bouge pas),
+                au milieu le sol et les boules (que la couche 3D
+                remplacera), devant la poussière et Marius. Seule celle du
+                milieu reçoit le doigt : les deux autres la laissent
+                passer (`pointerEvents: none`). */}
+            <canvas ref={canvasDecorRef} data-couche="decor"
+              width={Math.round(largeurVue * densiteVue())} height={Math.round(VIEW_H * densiteVue())}
+              style={S.canvasCouche} aria-hidden="true" />
+            <canvas ref={canvasRef} data-couche="sol"
               width={Math.round(largeurVue * densiteVue())} height={Math.round(VIEW_H * densiteVue())}
               style={S.canvas}
               onPointerDown={surPointerDown} onPointerMove={surPointerMove}
               onPointerUp={surPointerUp} onPointerCancel={surPointerCancel} />
+            <canvas ref={canvasDevantRef} data-couche="devant"
+              width={Math.round(largeurVue * densiteVue())} height={Math.round(VIEW_H * densiteVue())}
+              style={S.canvasCouche} aria-hidden="true" />
             {surimpressions}
             {plaqueComplete}
           </div>
@@ -4647,6 +4697,13 @@ const styles = {
   canvas: {
     display: "block", width: "100%", height: "100%", objectFit: "contain", objectPosition: "50% 100%",
     touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
+    position: "absolute", inset: 0,
+  },
+  // Les deux autres couches : exactement la même boîte, et transparentes
+  // au doigt — c'est celle du milieu qui le reçoit.
+  canvasCouche: {
+    display: "block", width: "100%", height: "100%", objectFit: "contain", objectPosition: "50% 100%",
+    position: "absolute", inset: 0, pointerEvents: "none",
   },
   // Rangée de commandes : 44 px de haut, boutons de 38 px, aucun padding
   // vertical — le terrain descend jusqu'à elle (cotes de maquette-jeu.html)

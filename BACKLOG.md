@@ -909,6 +909,59 @@ La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe jamais just
 - **Un cochonnet automatique est maintenant valable neuf fois sur dix** (8,3 % de relances, dues à la seule dispersion de la main qui tremble) — et c'est voulu : l'ordre de mission demande de le tirer dans la zone valable « pour ne pas enchaîner les relances ».
 - **La comparaison « courbes superposées à celles du prototype »** de l'ordre de mission n'est pas faite : le prototype n'a pas de pas fixe (il avance du temps réel exact), donc sa courbe EST le temps réel. Ce qui est prouvé ici est plus fort et plus direct : notre dessin vaut l'instant **t − 1/60 s** à 10⁻¹² px près, c'est-à-dire la même courbe que le prototype, décalée d'un pas. Dis-moi si tu veux quand même le relevé côte à côte.
 
+## 🖼 Lot 7 — livraison 3 : les trois canvas et le décor enrichi *(mission-lancer-donnee.md)*
+
+Troisième des cinq livraisons. Le terrain n'est plus un canvas mais **trois, superposés, qui reçoivent la même caméra** ; derrière, le décor enrichi de `maquette-sols.html` remplace le ciel et les collines d'avant. Le sol et les boules restent en 2D au milieu — c'est la couche que la livraison 4 passera en 3D.
+
+### Les trois couches
+
+| Couche | Ce qu'elle porte | Qui la dessine |
+| --- | --- | --- |
+| **Derrière** (`data-couche="decor"`) | ciel dégradé, soleil, nuages, trois rangs de collines, prairie, lavande en rangs, herbe brin par brin, oliviers, cyprès ombrés, muret de pierres sèches | `decor.js` (neuf) |
+| **Au milieu** (`"sol"`) | le sable, ses traces, les lignes, le cercle, la visée, les boules et leurs ombres | `vuejoueur.js` |
+| **Devant** (`"devant"`) | la poussière, puis Marius | `vuejoueur.js` |
+
+- **Une seule caméra, un seul `vueDe` par image** (`vuePartagee`). Première version : chaque couche appelait `vueDe` de son côté. `vueDe` tire la SECOUSSE au hasard (une plombée qui tombe fait trembler l'image) : les trois couches auraient tremblé chacune de son côté et se seraient décollées à chaque image de secousse.
+- **Seule celle du milieu reçoit le doigt** ; les deux autres sont en `pointer-events: none`.
+- **Le décor est en cache tant que la caméra ne bouge pas** (`cleDecor` : position, cible, zoom, cotes du canvas). Pendant toute la visée, il ne coûte rien. Pendant le vol et le retour, il se repeint à chaque image. Rien n'est mis en cache pendant une secousse.
+- **Les couleurs du décor ne vivent que dans `decor.js`**, comme les couleurs ivoire ne vivent que dans `chartes.js`. Les chartes gardent le sable et les lignes.
+- Les bancs ont appris les trois couches : `TERRAIN()` (celle du milieu, qui porte le doigt) et `APLAT()` (les trois aplaties, pour une capture). `banc-visee.html` retombe sur l'ancien canvas unique si le jeu chargé est d'avant le lot 7 — c'est ce qui permet de comparer deux versions.
+
+### Preuves de la livraison 3
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| Les trois couches tombent l'une sur l'autre | par construction : un seul `vueDe` par image, passé aux trois. Vérifié à l'écran, capture `captures/l3-decor.png` — le muret de la couche de derrière, le sable de celle du milieu et Marius devant se raccordent sans décalage |
+| Le décor est celui de la maquette | `decor.js` reprend `DECOR_F`, `collinesF`, `DECOR_R`, `dessinerDecorRiche` et `muretRiche` de `maquette-sols.html` : mêmes graines, mêmes cotes, mêmes couleurs. Seul le dessin de l'herbe a changé de FORME (voir plus bas), pas de contenu |
+| `?mesure` donne le coût par couche | oui : `décor` (toutes les images, cache compris), `décor peint` (celles qui la repeignent), `sol`, `visée`, `boules`, `poussière`, `joueur` — plus le détail du décor : `d.ciel`, `d.nuages`, `d.collines`, `d.prairie`, `d.lavande`, `d.herbe`, `d.arbres`, `d.muret` |
+| Le lancer n'a pas bougé | `tests/empreinte.js` : fichier identique (`d079684cb955f7c89b351641320b0b05`). **Dix bancs Node** verts, `banc-chrome.py concurrents` **neuf cas sur neuf** |
+| **La fluidité, et ce qu'elle coûte** | voir le tableau ci-dessous |
+
+### La fluidité : ce que coûte le décor enrichi
+
+`banc-chrome.py mesure 4` (processeur ralenti ×4, densité 2), les deux versions dans la même session.
+
+| | images par seconde (vol) | pire image |
+| --- | --- | --- |
+| **Avant** (livraison 2) | 60,0 à 60,7 | 22,5 à 52,6 ms |
+| **Après** (décor enrichi) | 53 à 60 | 34,7 à 95 ms |
+
+Coût par part, au ralenti ×4, moyenne par image : **décor 2,98 ms** (3,55 quand il se repeint), dont muret 1,34, herbe 0,98, arbres 0,60 ; sol 1,19 ; boules 0,32 ; joueur 0,32 ; poussière 0,03. Le dessin entier fait 5,13 ms.
+
+**Ce n'est pas une surprise, et c'est signalé** : la mesure de Flavio sur iPhone 16e avec la maquette en décor enrichi donnait déjà 49 images par seconde pendant le vol. Le décor enrichi repeint à chaque image est cher en canvas 2D, et c'est maintenant la part la plus lourde du dessin. **Aucune qualité n'a été baissée** — ni le nombre de brins d'herbe, ni les pierres, ni les arbres.
+
+### Ce qui a été trouvé en mesurant
+
+- **Les trois canvas ne coûtent rien.** Vérifié en figeant le décor (peint une seule fois) : 60 images par seconde, pire image 18 ms — exactement comme avant. Le coût est tout entier dans le REPEINT du décor.
+- **Les 2 600 brins d'herbe, un `stroke()` chacun, font tomber le jeu de 60 à 20 images par seconde.** Et le compteur de JavaScript ne le voyait pas : il annonçait 0,78 ms. Le coût est dans la rasterisation de 2 600 traits antialiasés, que les horloges de script ne mesurent pas. **Rassemblés** — un seul chemin par teinte et par palier d'épaisseur, dix `stroke()` au lieu de 2 600, plus un rejet de ceux qui sortent de l'écran — le jeu remonte à 53-60. Les 2 600 brins sont tous là.
+- **Le même regroupement appliqué au muret est PIRE**, deux fois : une passe par couleur (0,41 → 1,05 ms : cinq projections par pierre, et c'est la projection qui coûte ici), puis une seule passe avec quatre `Path2D` (1,37 → 3,84 ms : remplir un chemin de 270 sous-contours coûte plus que 270 petits remplissages). Les deux essais sont consignés dans `decor.js`, pour qu'on ne les refasse pas. **La pierre reste à la pierre.**
+
+### À trancher avec Flavio
+
+- **La fluidité.** Le décor enrichi coûte 2,98 ms par image au ralenti ×4 et fait perdre 5 à 7 images par seconde pendant le vol. La livraison 5 est faite pour ça, et j'ai des leviers qui ne touchent pas à la qualité ; mais si l'essai au téléphone est mauvais, dis-le avant la livraison 4 — il vaudra mieux traiter le décor d'abord.
+- **La bande du village est toujours là, au-dessus du décor.** On a donc deux horizons : les façades du village dans la bande fixe de 104 px, et les collines du décor juste en dessous. Les planches M2 et N3, elles, n'ont pas de bande — le décor monte jusqu'en haut. C'est l'interface, et l'ordre de mission dit qu'elle ne bouge pas à ce lot ; la refonte F de l'écran de jeu est hors lot. À regarder au téléphone : si ça te gêne, c'est un sujet pour la refonte F.
+- **La charte Ivoire ne change plus le ciel ni les collines.** Le décor enrichi est un paysage unique, avec sa propre palette ; les deux chartes gardent le sable, les lignes et toute l'interface. Si tu veux un décor par charte, c'est à dire.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

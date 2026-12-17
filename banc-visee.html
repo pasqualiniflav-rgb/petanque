@@ -242,10 +242,34 @@ window.dors = ms => new Promise(r => {
 
 // Un doigt, piloté depuis la console : le banc envoie de vrais PointerEvent
 // au canvas du terrain, comme un vrai doigt.
+// LES TROIS COUCHES DU TERRAIN (lot 7, livraison 3). Le jeu empile trois
+// canvas de même taille : le décor derrière, le sol et les boules au
+// milieu, la poussière et Marius devant. Le doigt n'est branché que sur
+// celle du MILIEU — c'est elle, `TERRAIN()`. Une capture, elle, veut les
+// trois aplaties : `APLAT()`.
+window.COUCHES = () => {
+  const par = n => document.querySelector(`canvas[data-couche="${n}"]`);
+  const trois = [par("decor"), par("sol"), par("devant")].filter(Boolean);
+  if (trois.length) return trois;
+  // un jeu d'avant le lot 7 : un seul canvas, le plus haut
+  const c = Array.from(document.querySelectorAll("canvas"))
+    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  return c ? [c] : [];
+};
+window.TERRAIN = () => document.querySelector('canvas[data-couche="sol"]') || window.COUCHES()[0];
+window.APLAT = () => {
+  const cs = window.COUCHES();
+  if (cs.length < 2) return cs[0];
+  const o = document.createElement("canvas");
+  o.width = cs[0].width; o.height = cs[0].height;
+  const x = o.getContext("2d");
+  for (const c of cs) x.drawImage(c, 0, 0);
+  return o;
+};
+
 window.DOIGT = (() => {
   // le canvas du TERRAIN : le plus haut des deux (l'autre est la bande fixe)
-  const cv = () => Array.from(document.querySelectorAll("canvas"))
-    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const cv = () => TERRAIN();
   const ev = (type, x, y) => {
     const c = cv(); if (!c) return null;
     const r = c.getBoundingClientRect();
@@ -282,8 +306,7 @@ window.BANC.partie = async (terrain) => {
   return BANC.brancher();
 };
 window.BANC.brancher = () => {
-  const c = Array.from(document.querySelectorAll("canvas"))
-    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const c = TERRAIN();
   const r = c.getBoundingClientRect();
   window.ENVOI = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 1, pointerType: "touch",
     isPrimary: true, bubbles: true, cancelable: true, clientX: r.left + x, clientY: r.top + y }));
@@ -314,8 +337,7 @@ window.BANC.lancer = async (x, y) => { ENVOI("pointerup", x, y); BANC.enVisee = 
 // Archiver la capture du terrain : le canvas du terrain, tel quel, envoyé au
 // serveur du banc qui l'écrit dans captures/.
 window.BANC.capturer = async nom => {
-  const c = Array.from(document.querySelectorAll("canvas"))
-    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const c = APLAT();
   const r = await fetch("/captures/" + nom + ".png", { method: "PUT", body: c.toDataURL("image/png") });
   return nom + (r.ok ? " ✓" : " ✗") + " (" + c.width + "×" + c.height + ")";
 };
@@ -341,8 +363,7 @@ window.BANC.monTour = async (max = 60000) => {
 // cible : la preuve que le doigt ne cache pas ce qu'on vise. Le repère est
 // dessiné sur une COPIE du canvas — le jeu n'en sait rien.
 window.BANC.capturerDoigt = async (nom, fx, fy) => {
-  const c = Array.from(document.querySelectorAll("canvas"))
-    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const c = APLAT();
   const r = c.getBoundingClientRect();
   const k = Math.min(r.width / c.width, r.height / c.height);
   const dx = (r.width - c.width * k) / 2, dy = r.height - c.height * k;
@@ -486,8 +507,7 @@ window.BANC.meneNeuve = async () => {
 // Mesurer à l'écran : largeur du cercle de précision, diamètre d'une boule.
 // On lit les PIXELS RENDUS, convertis en pixels CSS de l'écran.
 window.BANC.mesurer = () => {
-  const c = Array.from(document.querySelectorAll("canvas"))
-    .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+  const c = TERRAIN();
   const r = c.getBoundingClientRect();
   const k = Math.min(r.width / c.width, r.height / c.height);
   const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;

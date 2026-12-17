@@ -201,7 +201,7 @@ function projDans(v, X, Y, Z) {
   return _pr;
 }
 // La même, qui rend un point à garder.
-function projMonde(v, X, Y, Z) {
+export function projMonde(v, X, Y, Z) {
   const p = projDans(v, X, Y, Z);
   return p ? { x: p.x, y: p.y, z: p.z, k: p.k } : null;
 }
@@ -220,6 +220,10 @@ export function deprojeter(v, T, sx, sy) {
   const t = -B.p[1] / d[1];
   return { x: v.x0 + (B.p[0] + d[0] * t) * v.pm, y: v.y0 - (B.p[2] + d[2] * t) * v.pm };
 }
+
+// LA LIGNE D'HORIZON, en pixels écran. Le décor s'y accroche : le ciel
+// au-dessus, la terre en dessous.
+export const horizonDe = v => v.CY + v.F * (v.B.f[1] / Math.hypot(v.B.f[0], v.B.f[2]));
 
 // ---------- Les effets : poussière et secousse ----------------------
 // Portés par l'appelant, comme la caméra : rien ici n'est global.
@@ -250,7 +254,16 @@ export function majEffets(effets, dt) {
 // n'alloue rien par image. Elles sont assez larges pour tous les tracés
 // du jeu (le plus gros fait 40 sommets).
 const _cs = new Float64Array(3 * 256), _out = new Float64Array(3 * 520);
-function tracePoly(ctx, v, pts, fill, stroke, lw, dash, n) {
+export function tracePoly(ctx, v, pts, fill, stroke, lw, dash, n) {
+  ctx.beginPath();
+  if (!decoupe(ctx, v, pts, n)) return;
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.setLineDash(dash || []); ctx.lineWidth = lw || 1; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([]); }
+}
+// Projette le polygone, le coupe au plan proche et pose le SOUS-CHEMIN
+// (sans `beginPath` ni `closePath`). Rend faux s'il ne reste rien.
+function decoupe(ctx, v, pts, n) {
   const N = Math.min(n === undefined ? pts.length : n, 256);
   const B = v.B;
   for (let i = 0; i < N; i++) {
@@ -272,16 +285,13 @@ function tracePoly(ctx, v, pts, fill, stroke, lw, dash, n) {
       _out[m * 3 + 2] = NEAR; m++;
     }
   }
-  if (m < 3) return;
-  ctx.beginPath();
+  if (m < 3) return false;
   for (let i = 0; i < m; i++) {
     const x = v.CX + (v.F * _out[i * 3]) / _out[i * 3 + 2];
     const y = v.CY - (v.F * _out[i * 3 + 1]) / _out[i * 3 + 2];
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   }
-  ctx.closePath();
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.setLineDash(dash || []); ctx.lineWidth = lw || 1; ctx.strokeStyle = stroke; ctx.stroke(); ctx.setLineDash([]); }
+  return true;
 }
 // Le cercle au sol : ses trente-six sommets sont les mêmes à chaque appel,
 // à un rayon et un centre près — on les garde, et on les remplit sur place.
@@ -326,36 +336,12 @@ function lesCailloux(T) {
   return cailloux;
 }
 
-const _place = [[-60, 0, 17.6], [60, 0, 17.6], [60, 0, 60], [-60, 0, 60]];
 const _terrain = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
 const _ombreJ = [];
 for (let i = 0; i < 24; i++) {
   const a = (i / 24) * TAU;
   _ombreJ.push([Math.cos(a) * 0.38, 0.003, Math.sin(a) * 0.3 + 0.08]);
 }
-function dessinerDecor(ctx, v, C, W, H) {
-  // le ciel, jusqu'à l'horizon
-  const hz = v.CY + v.F * (v.B.f[1] / Math.hypot(v.B.f[0], v.B.f[2]));
-  const g = ctx.createLinearGradient(0, Math.min(0, hz - 400), 0, hz);
-  g.addColorStop(0, C.ciel[0]); g.addColorStop(1, C.ciel[1]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, Math.max(0, hz + 2));
-  // les collines au loin
-  ctx.beginPath(); let premier = true;
-  for (let i = -12; i <= 12; i++) {
-    const s = projMonde(v, i * 14, 5 + Math.sin(i * 1.7) * 3 + Math.cos(i * 0.6) * 2.5, 160);
-    if (!s) continue;
-    premier ? ctx.moveTo(s.x, s.y) : ctx.lineTo(s.x, s.y); premier = false;
-  }
-  if (!premier) {
-    ctx.lineTo(W + 40, hz + 2); ctx.lineTo(-40, hz + 2); ctx.closePath();
-    ctx.fillStyle = "#a9c3b1"; ctx.fill();
-  }
-  // la place, puis son fond plus clair
-  ctx.fillStyle = "#cdb68f"; ctx.fillRect(0, hz, W, H - hz);
-  tracePoly(ctx, v, _place, "#d9c7a3");
-  return hz;
-}
-
 function dessinerTerrain(ctx, v, T, C, traces) {
   const demi = T.W / (2 * v.pm), z0 = -(T.recul || 30) / v.pm, z1 = T.metres - (T.recul || 30) / v.pm;
   _terrain[0][0] = -demi; _terrain[0][2] = z0; _terrain[1][0] = demi; _terrain[1][2] = z0;
@@ -539,25 +525,54 @@ function dessinerJoueur(ctx, v, fig, couleurs, C, pose) {
   ctx.restore();
 }
 
-export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
-  const { largeur, hauteur, charte, figures, couleurs } = opts;
-  // Le compteur `?mesure`, s'il est branché : il dit ce que coûte CHAQUE
-  // part du dessin. Absent, pas une ligne de plus à l'exécution.
-  const M = opts.mesure && opts.mesure.actif ? opts.mesure : null;
-  const top = () => (M ? M.debutPart() : 0);
-  const part = (nom, t) => { if (M) M.part(nom, t); };
-  let tp = top();
-  const C = charteDe(charte);
-  const v = vueDe(T, largeur, hauteur, opts.cam);
-  // Le canvas est dessiné à la densité de l'écran, comme le prototype : on
-  // met le contexte à l'échelle une fois, et tout le reste du dessin
-  // continue de raisonner en pixels CSS.
+// ---------- LES TROIS COUCHES (lot 7) ------------------------------
+// Une seule caméra, trois canvas superposés :
+//   1. DERRIÈRE — le décor enrichi (`decor.js`), en cache tant que la
+//      caméra ne bouge pas ;
+//   2. AU MILIEU — le sol, ses traces, les lignes, la visée, les boules et
+//      leurs ombres. C'est cette couche que la couche 3D remplacera ;
+//   3. DEVANT — la poussière, puis Marius.
+// Chacune prend le même `opts.cam` et en tire la même `vueDe` : la
+// superposition tombe au pixel.
+
+// LA VUE SE CALCULE UNE SEULE FOIS PAR IMAGE, et les trois couches la
+// reçoivent. Ce n'est pas une économie : `vueDe` tire la SECOUSSE au
+// hasard (une plombée qui tombe fait trembler l'image). Trois appels
+// donneraient trois tremblements différents, et les trois couches se
+// décolleraient l'une de l'autre à chaque image de secousse.
+export const vuePartagee = (T, opts) => vueDe(T, opts.largeur, opts.hauteur, opts.cam);
+
+// Ce que les trois couches font en commun : poser le contexte à la densité
+// de l'écran, et effacer.
+function ouvrirCouche(ctx, opts) {
   const d = opts.densite || 1;
   ctx.setTransform(d, 0, 0, d, 0, 0);
-  ctx.clearRect(0, 0, largeur, hauteur);
+  ctx.clearRect(0, 0, opts.largeur, opts.hauteur);
+}
+const mesureur = opts => {
+  const M = opts.mesure && opts.mesure.actif ? opts.mesure : null;
+  return [() => (M ? M.debutPart() : 0), (nom, t) => { if (M) M.part(nom, t); }];
+};
 
-  dessinerDecor(ctx, v, C, largeur, hauteur);
-  part("décor", tp); tp = top();
+// COUCHE 1 — le décor. `dessiner` vient de `decor.js` : vuejoueur.js ne
+// connaît pas le paysage, il ne lui prête que la caméra.
+export function dessinerCoucheDecor(ctx, v, opts, dessiner) {
+  const [top, part] = mesureur(opts);
+  const tp = top();
+  ouvrirCouche(ctx, opts);
+  dessiner(ctx, v, opts.largeur, opts.hauteur, opts.mesure);
+  part("décor peint", tp);
+}
+
+// COUCHE 2 — le sol et les boules. (Remplacée par la couche 3D au lot 7,
+// livraison 4 : d'ici là, c'est le dessin 2D d'avant.)
+export function dessinerCoucheSol(ctx, v, st, corps, aim, T, opts) {
+  const { charte, couleurs } = opts;
+  const [top, part] = mesureur(opts);
+  let tp = top();
+  const C = charteDe(charte);
+  ouvrirCouche(ctx, opts);
+
   dessinerTerrain(ctx, v, T, C, opts.traces);
   part("sol", tp); tp = top();
 
@@ -568,8 +583,8 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
       s ? grossi(s.z) : 1, v.pm,
       (x, y, h, cote) => projeter(v, T, x + (cote || 0) * v.pm, y, h));
   }
-
   part("visée", tp); tp = top();
+
   // les corps, du plus loin au plus près
   const tries = (corps || []).slice().sort((a, b) => a.y - b.y);
   for (const b of tries) {
@@ -577,9 +592,17 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     ombreBoule(ctx, v, T, b, b.r / v.pm);
     dessinerBoule(ctx, v, T, b, couleurs);
   }
+  part("boules", tp);
+}
 
-  part("boules", tp); tp = top();
-  // la poussière
+// COUCHE 3 — la poussière, puis Marius. Devant tout, sous l'interface.
+export function dessinerCoucheDevant(ctx, v, opts) {
+  const { charte, figures, couleurs } = opts;
+  const [top, part] = mesureur(opts);
+  let tp = top();
+  const C = charteDe(charte);
+  ouvrirCouche(ctx, opts);
+
   if (opts.effets) {
     for (const p of opts.effets.grains) {
       const s = projMonde(v, p.x, p.y, p.z);
@@ -591,9 +614,8 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     }
     ctx.globalAlpha = 1;
   }
-
   part("poussière", tp); tp = top();
-  // le lanceur, de dos
+
   if (figures && figures.lanceur) {
     dessinerJoueur(ctx, v, figures.lanceur, couleurs, C, {
       stance: opts.mode === "tir" ? "debout" : "accroupi",
@@ -603,10 +625,9 @@ export function dessinerVueJoueur(ctx, st, corps, aim, T, opts) {
     });
   }
   part("joueur", tp);
-  return v;
 }
 
-// ---------- La visée à la donnée, commune aux deux rendus ----------
+// ---------- La visée à la donnée ------------------------------------
 // `d` décrit la visée EN COORDONNÉES TERRAIN : la cible, les deux demi-axes
 // du cercle de précision, la direction du lancer et l'état du cercle.
 // `versEcran(x, y)` rend { x, y, k } : la conversion propre à chaque rendu.

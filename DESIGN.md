@@ -78,6 +78,21 @@ quel** — validé par Flavio, on ne le retouche pas ; seule la ligne de sol a
 été calée sur la ligne de sol du village, pour tenir dans les 130 px de la bande. Traces et impacts
 conservés.
 
+### 5 quater. Les trois couches, et le décor enrichi (lot 7)
+
+Depuis le lot 7, le terrain est fait de **trois canvas superposés qui
+reçoivent la même caméra** : le décor derrière, le sol et les boules au
+milieu, la poussière et Marius devant. Le détail est dans BUILD.md.
+
+**Le décor enrichi** (choisi par Flavio le 15 décembre, après l'essai au
+téléphone des quatre sols de `maquette-sols.html`) : ciel dégradé et
+nuages, trois rangs de collines lavande, prairie, champs de lavande en
+rangs, herbe brin par brin, oliviers, cyprès ombrés, et un muret de
+pierres sèches au bout de la place. Il vit dans `decor.js`, et **ses
+couleurs ne vivent que là** — comme les couleurs ivoire ne vivent que dans
+`chartes.js`. Les chartes gardent le sable et les lignes, qui sont du
+terrain, pas du paysage : le décor est un seul paysage pour les deux.
+
 ## 5 bis. Maquettes de référence (validées)
 
 Trois écrans témoins font foi pour l'application de cette charte : Accueil,

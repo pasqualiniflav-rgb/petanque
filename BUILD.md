@@ -1,10 +1,11 @@
 # Compiler le jeu (source → app.js)
 
-Le jeu est développé dans `App.jsx` (source lisible), accompagné depuis la
-mission « parcours figure » de trois modules : `figures.jsx` (les neuf
-figures, les couvre-chefs, les polos), `chartes.js` (les deux chartes — les
-couleurs ivoire ne vivent QUE là) et `vuejoueur.js` (la projection et le
-rendu à la 3ᵉ personne). Le fichier `app.js`
+Le jeu est développé dans `App.jsx` (source lisible), accompagné de quatre
+modules : `figures.jsx` (les neuf figures, les couvre-chefs, les polos),
+`chartes.js` (les deux chartes — les couleurs ivoire ne vivent QUE là),
+`vuejoueur.js` (la projection et le rendu à la 3ᵉ personne) et, depuis le
+lot 7, `decor.js` (le décor enrichi — ses couleurs ne vivent QUE là).
+Le fichier `app.js`
 servi par la page est sa version compilée. Après toute modification de
 `App.jsx`, recompiler :
 
@@ -22,6 +23,36 @@ Puis committer `app.js` (et `App.jsx`). GitHub Pages redéploie tout seul.
 - `react-shim.js` / `react-dom-client-shim.js` : branchent le code sur le
   React global chargé par CDN dans `index.html`
 - Vérification rapide : `node --check app.js`
+
+## Les trois couches de l'écran de jeu (lot 7)
+
+Le terrain n'est plus un canvas mais TROIS, superposés, de même taille, et
+qui reçoivent LA MÊME CAMÉRA à chaque image (`vuePartagee` : un seul appel
+à `vueDe`, sans quoi la secousse d'une plombée — tirée au hasard —
+décollerait les couches l'une de l'autre).
+
+| Couche | `data-couche` | Ce qu'elle porte | Qui la dessine |
+| --- | --- | --- | --- |
+| Derrière | `decor` | ciel, soleil, nuages, trois rangs de collines, prairie, lavande, herbe, oliviers, cyprès, muret | `decor.js` |
+| Au milieu | `sol` | le sable, ses traces, les lignes, le cercle, la visée, les boules et leurs ombres | `vuejoueur.js` |
+| Devant | `devant` | la poussière, puis Marius | `vuejoueur.js` |
+
+Seule celle du milieu reçoit le doigt ; les deux autres sont en
+`pointer-events: none`. Les bancs s'en servent par `TERRAIN()` (celle du
+milieu) et `APLAT()` (les trois aplaties, pour une capture) —
+`banc-visee.html` les expose, et retombe sur l'ancien canvas unique si le
+jeu chargé est d'avant le lot 7.
+
+**Le décor est en cache tant que la caméra ne bouge pas** (`cleDecor` :
+position, cible, zoom, cotes du canvas ; rien n'est mis en cache pendant
+une secousse). Au repos — c'est-à-dire pendant toute la visée — il ne
+coûte rien. Pendant le vol et le retour, il se repeint à chaque image.
+
+Le compteur `?mesure` donne le coût de chaque couche : `décor` (toutes les
+images, cache compris — le coût réel de la couche), `décor peint` (les
+images qui la repeignent), `sol`, `visée`, `boules`, `poussière`,
+`joueur`, et le détail du décor : `d.ciel`, `d.nuages`, `d.collines`,
+`d.prairie`, `d.lavande`, `d.herbe`, `d.arbres`, `d.muret`.
 
 ## Comparer le jeu au prototype (lot 6)
 

@@ -30,8 +30,9 @@
   // Les deux terrains, côte à côte, dans une seule image : la preuve que la
   // visée de A n'existe pas chez B.
   window.capturerDeux = async (nom) => {
-    const terrain = w => Array.from(w.document.querySelectorAll('canvas'))
-      .sort((x, y) => y.getBoundingClientRect().height - x.getBoundingClientRect().height)[0];
+    // les trois couches du lot 7, aplaties ; un jeu d'avant n'en a qu'une
+    const terrain = w => (w.APLAT ? w.APLAT() : Array.from(w.document.querySelectorAll('canvas'))
+      .sort((x, y) => y.getBoundingClientRect().height - x.getBoundingClientRect().height)[0]);
     const ca = terrain(A()), cb = terrain(B());
     const marge = 10, titre = 26;
     const co = document.createElement('canvas');
