@@ -153,37 +153,52 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   ok(serre < tremble, `main posée ${serre.toFixed(2)} contre main qui tremble ${tremble.toFixed(2)}`);
 }
 
-// --- Le point de chute tiré au hasard (lot 7) ------------------------
-// Sans cible posée, le chronomètre tire un point de chute au hasard dans
-// la ZONE LÉGALE. On vérifie les bornes, l'uniformité, et — pour le
-// cochonnet — que le tirage porte sur la distance d'ARRÊT réglementaire
-// (6 à 10 m), pas sur le point de chute brut.
-console.log("\nLe point de chute tiré au hasard");
+// --- Le lancer au hasard du chronomètre (lot 7) ----------------------
+// Sans cible posée, le chronomètre tire l'endroit où la boule doit
+// S'ARRÊTER — sur toute l'aire de jeu pour une boule, dans la zone
+// valable pour le cochonnet — et `chutePour` en déduit le point de chute.
+// On vérifie donc les bornes et l'uniformité SUR L'ARRÊT SIMULÉ, pas sur
+// le point rendu, qui n'est que la chute.
+console.log("\nLe lancer au hasard du chronomètre");
 {
   const T = TERRAINS.place, DEP = departDe(T), pm = pxParMetre(T);
   const R = 0.045 * 275;
   let graine = 12345;
   const rnd = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
 
-  // --- Boule : uniforme sur TOUTE L'AIRE DE JEU, de deux mètres du
-  //     cercle à la ligne de fond, sans tenir compte du cochonnet.
+  // --- Boule : l'ARRÊT est uniforme sur TOUTE L'AIRE DE JEU, de deux
+  //     mètres du cercle à la ligne de fond, sans tenir compte du
+  //     cochonnet. On le vérifie en SIMULANT le lancer, sans dispersion :
+  //     c'est là que la boule doit s'arrêter.
   const mene = { cochonnet: { x: T.W / 2, y: DEP.y - 7 * pm }, boules: [] };
   const xmin = R + 4, xmax = T.W - R - 4, ymin = R + 4, ymax = DEP.y - RECUL_HASARD * pm;
-  let dehors = 0, sx = 0, sy = 0, minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
-  const N = 20000;
+  // `chutePour` cherche la chute par dichotomie sur un MODÈLE du roulé :
+  // la boule s'arrête donc à une vingtaine de centimètres de l'endroit
+  // voulu, et celles visées au ras d'une ligne la franchissent et meurent.
+  // On juge les vivantes.
+  const MARGE_A = 0.25 * pm;
+  let dehors = 0, sx = 0, sy = 0, n = 0, morts = 0, pireE = 0;
+  let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+  const N = 3000;
   for (let i = 0; i < N; i++) {
-    const c = cibleAuHasard(T, mene, "demi", rnd);
-    if (c.x < xmin - 1e-9 || c.x > xmax + 1e-9 || c.y < ymin - 1e-9 || c.y > ymax + 1e-9) dehors++;
-    sx += c.x; sy += c.y;
-    minx = Math.min(minx, c.x); maxx = Math.max(maxx, c.x);
-    miny = Math.min(miny, c.y); maxy = Math.max(maxy, c.y);
+    const b = corpsDonnee(T, "demi", cibleAuHasard(T, mene, "demi", rnd), { team: "A" });
+    const bs = [b]; let k = 0;
+    while (stepPhysics(bs, T) && k++ < 2000) {}
+    if (b.dead) { morts++; continue; }
+    n++;
+    const ex = Math.max(0, xmin - b.x, b.x - xmax), ey = Math.max(0, ymin - b.y, b.y - ymax);
+    pireE = Math.max(pireE, Math.hypot(ex, ey));
+    if (ex > MARGE_A || ey > MARGE_A) dehors++;
+    sx += b.x; sy += b.y;
+    minx = Math.min(minx, b.x); maxx = Math.max(maxx, b.x);
+    miny = Math.min(miny, b.y); maxy = Math.max(maxy, b.y);
   }
-  ok(dehors === 0, `boule : ${N} tirages, tous dans l'aire de jeu (x ${xmin.toFixed(0)}–${xmax.toFixed(0)}, y ${ymin.toFixed(0)}–${ymax.toFixed(0)}, soit ${RECUL_HASARD} m du cercle à la ligne de fond)`);
-  ok(Math.abs(sx / N - (xmin + xmax) / 2) < (xmax - xmin) * 0.01 &&
-     Math.abs(sy / N - (ymin + ymax) / 2) < (ymax - ymin) * 0.01,
-     `boule : uniforme — moyenne (${(sx / N).toFixed(0)}, ${(sy / N).toFixed(0)}) pour un centre (${((xmin + xmax) / 2).toFixed(0)}, ${((ymin + ymax) / 2).toFixed(0)})`);
-  ok(maxx - minx > (xmax - xmin) * 0.99 && maxy - miny > (ymax - ymin) * 0.99,
-     `boule : le tirage couvre toute la zone (${(maxx - minx).toFixed(0)} × ${(maxy - miny).toFixed(0)} px pour ${(xmax - xmin).toFixed(0)} × ${(ymax - ymin).toFixed(0)})`);
+  ok(dehors === 0, `boule : ${n} lancers sans dispersion arrêtés dans l'aire de jeu (${RECUL_HASARD} m du cercle à la ligne de fond), au plus ${(100 * pireE / pm).toFixed(0)} cm dehors — ce que laisse la dichotomie de chutePour ; ${(100 * morts / N).toFixed(1)} % franchissent une ligne et meurent`);
+  ok(Math.abs(sx / n - (xmin + xmax) / 2) < (xmax - xmin) * 0.05 &&
+     Math.abs(sy / n - (ymin + ymax) / 2) < (ymax - ymin) * 0.05,
+     `boule : l'arrêt est uniforme — moyenne (${(sx / n).toFixed(0)}, ${(sy / n).toFixed(0)}) pour un centre (${((xmin + xmax) / 2).toFixed(0)}, ${((ymin + ymax) / 2).toFixed(0)})`);
+  ok(maxx - minx > (xmax - xmin) * 0.95 && maxy - miny > (ymax - ymin) * 0.95,
+     `boule : l'arrêt couvre toute l'aire (${(maxx - minx).toFixed(0)} × ${(maxy - miny).toFixed(0)} px pour ${(xmax - xmin).toFixed(0)} × ${(ymax - ymin).toFixed(0)})`);
 
   // --- LA PREUVE DEMANDÉE PAR L'ORDRE DE MISSION : 200 lancers du chrono
   //     sans cible posée, distance moyenne au cochonnet et part de boules
@@ -191,12 +206,13 @@ console.log("\nLe point de chute tiré au hasard");
   //     son propre tirage (angle et force au hasard, puis bruit angulaire) :
   //     moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m.
   const coch = mene.cochonnet;
-  {
+  console.log(`    (fronde, 6135f9f : moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m)`);
+  for (const coup of ["roulette", "demi", "plombee", "tir"]) {
     const M = 200;
     let somme = 0, morts = 0; const ds = [];
     for (let i = 0; i < M; i++) {
-      const c = lancerDuChrono(null, "demi", cibleAuHasard(T, mene, "demi", rnd));
-      const b = lancerDonnee(T, "demi", c.cible, c.s, { team: "A" }, rnd);
+      const c = lancerDuChrono(null, coup, cibleAuHasard(T, mene, coup, rnd));
+      const b = lancerDonnee(T, coup, c.cible, c.s, { team: "A" }, rnd);
       const bs = [{ ...coch, r: 0.02 * 275, mass: 0.04, vx: 0, vy: 0, kind: "coch" }, b];
       let n = 0; while (stepPhysics(bs, T) && n++ < 2000) {}
       const d = Math.hypot(b.x - coch.x, b.y - coch.y) / pm;
@@ -204,10 +220,14 @@ console.log("\nLe point de chute tiré au hasard");
     }
     ds.sort((a, b) => a - b);
     const moy = somme / M, med = ds[M >> 1], pcMortes = (100 * morts) / M;
-    console.log(`    ${M} lancers du chrono sans cible : moyenne ${moy.toFixed(2)} m · médiane ${med.toFixed(2)} · ${pcMortes.toFixed(1)} % de mortes · ${ds[0].toFixed(2)} à ${ds[M-1].toFixed(2)} m`);
-    console.log(`    (fronde, 6135f9f : moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m)`);
-    ok(moy > 2, `boule : distance moyenne au cochonnet ${moy.toFixed(2)} m — au moins celle de la fronde (3,19 m)`);
-    ok(pcMortes > 5, `boule : ${pcMortes.toFixed(1)} % de mortes — le chrono punit au moins autant que la fronde (10 %)`);
+    console.log(`    ${coup.padEnd(9)} ${M} lancers : moyenne ${moy.toFixed(2)} m · médiane ${med.toFixed(2)} · ${pcMortes.toFixed(1).padStart(4)} % de mortes · ${ds[0].toFixed(2)} à ${ds[M-1].toFixed(2)} m`);
+    // La fronde faisait 3,19 m et 10 % de mortes : on reste dans sa famille,
+    // ni le lancer blotti de la livraison 1 ni la boucherie du tirage sur
+    // la chute (79 % de mortes).
+    ok(moy > 2.5 && moy < 4,
+       `${coup} : distance moyenne au cochonnet ${moy.toFixed(2)} m — la fronde faisait 3,19 m`);
+    ok(pcMortes > 4 && pcMortes < 25,
+       `${coup} : ${pcMortes.toFixed(1)} % de mortes — la fronde en faisait 10 %`);
   }
 
   // --- Cochonnet : c'est la distance d'ARRÊT qui est réglementaire (6 à

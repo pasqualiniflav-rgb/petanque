@@ -844,22 +844,29 @@ Deuxième des cinq livraisons, dans le rendu 2D actuel : la boucle fournit déso
 
 ### 0. Écart 1 corrigé : le point de chute tiré au hasard
 
-Sans cible posée, le chronomètre ne vise plus la zone de chute du coup : il **tire un point de chute au hasard** (`cibleAuHasard`), **main qui tremble** (s = 1,95, le haut de la plage de `concentration`). Fait selon la lettre de l'ordre de mission réécrit le 17 décembre à 16 h 18.
+Sans cible posée, le chronomètre ne vise plus la zone de chute du coup : il **tire au hasard l'endroit où la boule doit S'ARRÊTER** (`cibleAuHasard`), **main qui tremble** (s = 1,95, le haut de la plage de `concentration`). `chutePour` donne ensuite le point de chute qui mène à cet arrêt, **sur la même direction**.
 
-- **Boule** : uniforme sur **toute l'aire de jeu** — de **2 m** du cercle à la ligne de fond, sur toute la largeur — **sans tenir compte du cochonnet**.
-- **Cochonnet** : tiré dans la zone **valable** (6 à 10 m), pour ne pas enchaîner les relances. La règle portant sur son point d'**ARRÊT**, on tire le point d'arrêt voulu et `chutePour` donne la chute qui l'y amène — **sur la même direction**. Premier jet corrigé : convertir la seule composante en profondeur puis décaler latéralement allongeait le lancer de 17 cm au bord du terrain, et 1,9 % des cochonnets sortaient de la zone.
+- **Boule** : l'arrêt est uniforme sur **toute l'aire de jeu** — de **2 m** du cercle à la ligne de fond, sur toute la largeur — **sans tenir compte du cochonnet**.
+- **Cochonnet** : l'arrêt est tiré dans la zone **valable** (6 à 10 m), pour ne pas enchaîner les relances. Premier jet corrigé : convertir la seule composante en profondeur puis décaler latéralement allongeait le lancer de 17 cm au bord du terrain, et 1,9 % des cochonnets sortaient de la zone.
 - Vaut aussi pour le lancer d'un absent par un autre appareil et pour `window.BANC.lancerAuto()`.
 
-**La preuve demandée : 200 lancers du chrono sans cible posée** (cochonnet à 7,5 m, coup « demi », `tests/chrono.js`). L'étalon est la fronde, rejouée à part sur les sources de 6135f9f avec son propre tirage.
+**Deux rédactions, deux lots de mesures.** La première version de l'ordre de mission faisait tirer le point de **CHUTE**. Livré ainsi d'abord (commit `1d38db3`), mesuré, montré à Flavio, puis changé sur sa décision : c'est l'**ARRÊT** qui est tiré. La cause de l'écart est que la boule ne s'arrête pas là où elle tombe — un « demi » posé à 10 m roule encore une dizaine de mètres et finit hors du terrain.
+
+**La preuve demandée : 200 lancers du chrono sans cible posée**, par coup, cochonnet à 7,5 m (`tests/chrono.js`). L'étalon est la fronde, rejouée à part sur les sources de 6135f9f avec son propre tirage.
 
 | Règle | Distance moyenne au cochonnet | Médiane | Boules mortes |
 | --- | --- | --- | --- |
 | **La fronde**, avant le lot 7 (étalon) | 3,19 m | 2,95 m | **10,0 %** |
 | Livraison 1 : zone de chute du coup, s = 1,7 | 0,49 m | 0,49 m | 0,0 % |
-| **Livré : chute au hasard sur l'aire de jeu, s = 1,95** | **5,45 m** | 6,87 m | **79,0 %** |
-| *Variante non livrée : ARRÊT au hasard, s = 1,95* | *3,22 m* | *3,13 m* | *11,0 %* |
+| Écarté : CHUTE au hasard, s = 1,95 | 5,45 m | 6,87 m | 79,0 % |
+| **Livré : ARRÊT au hasard · roulette** | **3,33 m** | 3,11 m | **17,0 %** |
+| **Livré : ARRÊT au hasard · demi** | **3,38 m** | 3,37 m | **9,0 %** |
+| **Livré : ARRÊT au hasard · plombée** | **3,30 m** | 2,95 m | **7,5 %** |
+| **Livré : ARRÊT au hasard · tir** | **3,16 m** | 2,98 m | **5,0 %** |
 
-Le cochonnet automatique, lui, est à relancer **8,3 %** du temps (la seule dispersion de la main qui tremble).
+Le cochonnet automatique, lui, est à relancer **7,5 %** du temps (la seule dispersion de la main qui tremble).
+
+La boule s'arrête à **une quinzaine de centimètres** de l'endroit tiré : c'est la précision de `chutePour`, qui cherche la chute par dichotomie sur un modèle du roulé. Sur 3 000 lancers sans dispersion, aucune ne finit à plus de 1 cm hors de l'aire, et 3,6 % franchissent une ligne — celles visées au ras du bord.
 
 ### 1. Le dessin entre deux pas
 
@@ -882,7 +889,7 @@ La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe jamais just
 | Le dessin est bien le temps réel retardé d'un pas | même banc, contre la table dense des pas : **1,2 × 10⁻¹² px** d'écart, aux cinq cadences |
 | La physique ne change pas | même banc : même nombre de pas et même point d'arrêt **au bit près** avec et sans interpolation, aux cinq cadences. Et `tests/empreinte.js` : fichier identique (`d079684cb955f7c89b351641320b0b05`) |
 | Le tampon ne change pas le dessin | le chemin du jeu (qui n'alloue rien) et le chemin simple donnent **le même dessin au bit près**, aux cinq cadences |
-| Le tirage au hasard du chronomètre | `tests/chrono.js` : 20 000 tirages de boule tous dans l'aire de jeu et uniformes (moyenne à 0,8 % du centre, couverture 99,9 %) ; 2 000 cochonnets tous entre 6 et 10 m à 2 cm près, couvrant les 4 m. Et les **200 lancers** du tableau ci-dessus |
+| Le tirage au hasard du chronomètre | `tests/chrono.js` : 3 000 lancers sans dispersion, tous arrêtés dans l'aire de jeu et uniformément répartis (moyenne à 3 % du centre, couverture 98 %) ; 2 000 cochonnets tous arrêtés entre 6 et 10 m à 2 cm près, couvrant les 4 m. Et les **200 lancers par coup** du tableau ci-dessus |
 | Le coût | `entre-deux-pas` est une part du compteur `?mesure` : **0,03 ms par image en moyenne, 1,7 ms au pire** (processeur ralenti ×4) |
 | Rien d'autre n'a cassé | **dix bancs Node** (chrono, pause, figures, mortes, donnée, visée, concurrents, empreinte, entre-deux-pas, bots) : tout passe. `banc-chrome.py concurrents` : **neuf cas sur neuf** |
 | Et le cas que la livraison 1 avait cassé | voir la correction plus haut. Le neuvième cas de `banc-concurrents.html` — le gagnant rate le cochonnet, on relance — ne pouvait plus se produire depuis la livraison 1. **6135f9f : 9/9 · livraison 1 : 8/9 · livraison 2 : 9/9**, mesuré à l'identique avec `banc-chrome.py concurrents app-xxx.js` |
@@ -898,7 +905,6 @@ La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe jamais just
 
 ### À trancher avec Flavio
 
-- **Le lancer au hasard du chrono punit SEPT FOIS PLUS que la fronde** : 79 % de boules mortes contre 10 %. La cause est que l'ordre de mission fait tirer le point de **CHUTE**, alors que la boule ne s'arrête pas là : un « demi » posé à 10 m roule encore une dizaine de mètres et finit hors du terrain. Tirer le point d'**ARRÊT** sur la même aire (et laisser `chutePour` calculer la chute, comme on le fait déjà pour le cochonnet) retombe presque exactement sur la fronde : **3,22 m et 11 % de mortes contre 3,19 m et 10 %** — c'est-à-dire la phrase même de l'ordre de mission, « comme avant le retrait de la fronde ». J'ai livré **la lettre** (chute au hasard), comme écrit et comme tu me l'as dit ; la variante est à un constructeur près, dis-moi si tu la préfères.
 - **Le retard d'un pas (16,7 ms) est assumé** : c'est lui qui rend le mouvement lisse, et c'est la contrepartie d'une physique à pas fixe qu'on ne veut pas changer. L'autre voie serait d'extrapoler (dessiner t, pas t − P), ce qui supprime le retard mais invente une position qui peut se révéler fausse au pas suivant — un sursaut au moindre choc. Non retenu sans ton avis.
 - **Un cochonnet automatique est maintenant valable neuf fois sur dix** (8,3 % de relances, dues à la seule dispersion de la main qui tremble) — et c'est voulu : l'ordre de mission demande de le tirer dans la zone valable « pour ne pas enchaîner les relances ».
 - **La comparaison « courbes superposées à celles du prototype »** de l'ordre de mission n'est pas faite : le prototype n'a pas de pas fixe (il avance du temps réel exact), donc sa courbe EST le temps réel. Ce qui est prouvé ici est plus fort et plus direct : notre dessin vaut l'instant **t − 1/60 s** à 10⁻¹² px près, c'est-à-dire la même courbe que le prototype, décalée d'un pas. Dis-moi si tu veux quand même le relevé côte à côte.

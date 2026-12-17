@@ -327,11 +327,13 @@ Pour le décor : `maquette-sols.html`, réglage « Décor enrichi » : `DECOR_F`
 
 Le lancer à la Donnée devient le seul lancer, la vue joueur la seule vue : le code, les réglages, le didacticiel de la fronde et les bancs qui ne servaient qu'à elles sont retirés. Une partie en cours chez un joueur qui avait choisi la fronde ou la vue du dessus continue normalement.
 
-**Le chrono sans cible posée** (décision de Flavio, 17 décembre, 16 h 18 : « il faut punir plus que ça »). Depuis la livraison 1, ce lancer part vers la zone de chute du coup en cours et tombe à quelques dizaines de centimètres du cochonnet : laisser filer le temps n'est presque plus puni. Il doit rester un lancer au hasard, comme avant le retrait de la fronde (décision du 15 décembre, lancer-donnee-v2.md).
+**Le chrono sans cible posée** (décision de Flavio, 17 décembre, 16 h 18 : « il faut punir plus que ça » ; arbitrée le 17 décembre au soir sur les mesures ci-dessous). Depuis la livraison 1, ce lancer partait vers la zone de chute du coup en cours et tombait à quelques dizaines de centimètres du cochonnet : laisser filer le temps n'était presque plus puni. Il doit rester un lancer au hasard, comme avant le retrait de la fronde (décision du 15 décembre, lancer-donnee-v2.md).
 
-- Proposé, à confirmer par Flavio : le point de chute est tiré au hasard sur toute l'aire de jeu, de 2 m du cercle à la ligne de fond et sur toute la largeur, sans tenir compte du cochonnet, avec le coup en cours et la main qui tremble (s = 1,95). La boule peut donc finir loin, ou sortir.
-- Pour le cochonnet : le point est tiré au hasard dans la zone valable (6 à 10 m), pour ne pas enchaîner les relances.
-- Preuve : 200 lancers du chrono sans cible, distance moyenne au cochonnet et part de boules mortes, avant et après, à montrer à Flavio.
+- **On tire l'endroit où la boule doit S'ARRÊTER**, pas son point de chute : c'est l'arrêt qui dit si le lancer est bon ou perdu, et entre les deux il y a le roulé, qui est long. `chutePour` donne ensuite le point de chute qui mène à cet arrêt, sur la même direction — exactement ce que fait `zoneDeChute`.
+- L'arrêt est tiré au hasard sur toute l'aire de jeu, de 2 m du cercle à la ligne de fond et sur toute la largeur, sans tenir compte du cochonnet, avec le coup en cours et la main qui tremble (s = 1,95). La boule peut donc finir loin, ou sortir.
+- Pour le cochonnet : l'arrêt est tiré au hasard dans la zone valable (6 à 10 m), pour ne pas enchaîner les relances.
+- **Écarté : tirer le point de CHUTE au hasard.** Essayé d'abord, parce que c'est ce que disait la première rédaction. Un « demi » posé à 10 m roule encore une dizaine de mètres et finit hors du terrain : 79 % des boules mortes, contre 10 % à la fronde. Tirer l'arrêt retombe sur elle au dixième près.
+- Preuve (faite, `tests/chrono.js`) : 200 lancers du chrono sans cible, par coup, distance moyenne au cochonnet et part de boules mortes. **La fronde d'avant le lot, rejouée sur les sources de 6135f9f : 3,19 m et 10,0 % de mortes.** Livré : roulette 3,33 m / 17,0 %, demi 3,38 m / 9,0 %, plombée 3,30 m / 7,5 %, tir 3,16 m / 5,0 %. Livraison 1, pour mémoire : 0,49 m et 0 %.
 
 ### 2. Trois couches, une caméra
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>L'icône à la taille réelle</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:'Fraunces',serif}
+button{cursor:pointer}
+a{color:#2F3E4E;text-decoration:none}a:hover{color:#2F3E4E}
+</style>
+</helmet>
+<div style="position:relative;width:200px;height:200px;overflow:hidden;background:#FBF5E6;font-family:'Fraunces',serif;color:#2F3E4E">
+<div style="position:absolute;inset:0;background:#CFE6EC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px"><div style="width:60px;height:60px;border-radius:13.5px;overflow:hidden;box-shadow:0 1px 3px rgba(47,62,78,.25)"><svg width="60" height="60" viewBox="0 0 512 512" aria-hidden="true" style="display:block"><rect width="512" height="512" fill="#CFE6EC"/><circle cx="122" cy="118" r="54" fill="#F6D58A"/><path d="M0 262 Q140 176 290 226 T512 196 V360 H0Z" fill="#B7A6DB"/><path d="M0 300 Q170 246 320 282 T512 262 V360 H0Z" fill="#9B86C9"/><path d="M372 96 C412 184 408 296 372 346 C336 296 332 184 372 96Z" fill="#5C7A3A"/><path d="M452 176 C480 236 477 312 452 346 C427 312 424 236 452 176Z" fill="#5C7A3A"/><rect y="318" width="512" height="34" fill="#8FA84C"/><rect y="344" width="512" height="168" fill="#F1DDB0"/><ellipse cx="196" cy="486" rx="78" ry="16" fill="#8C6932" opacity=".3"/><ellipse cx="318" cy="470" rx="28" ry="7" fill="#8C6932" opacity=".3"/><g opacity="1"><defs><radialGradient id="pa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#4DB6E8"/><stop offset="1" stop-color="#4DB6E8"/></radialGradient></defs><circle cx="188" cy="414" r="80" fill="#4DB6E8"/><circle cx="188" cy="414" r="80" fill="url(#pa)" stroke="#2F3E4E" stroke-width="8.0"/><ellipse cx="164.0" cy="382.8" rx="18.4" ry="9.6" fill="#fff" opacity=".7" transform="rotate(-30 164.0 382.8)"/></g><circle cx="314" cy="446" r="26" fill="#F2B632" stroke="#2F3E4E" stroke-width="7"/><ellipse cx="306" cy="436" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(-30 306 436)"/></svg></div><span style="font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:500;color:#2F3E4E">Pétanque</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":200,"height":200}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

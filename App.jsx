@@ -706,23 +706,32 @@ export function etatVisee(V) {
   return { etat: V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble"), s };
 }
 
-// LE POINT DE CHUTE TIRÉ AU HASARD. C'est ce qui remplace, depuis le
+// LE LANCER AU HASARD DU CHRONOMÈTRE. C'est ce qui remplace, depuis le
 // retrait de la fronde (lot 7), le couple (angle, force) tiré au hasard :
 // la boule « part toute seule », n'importe où dans le terrain, et le
 // joueur qui laisse filer le chronomètre est puni autant qu'avant.
 // (Décision de Flavio du 17 décembre, 16 h 18 : « il faut punir plus que
 // ça » — la première version visait la zone de chute du coup et posait la
 // boule à quelques dizaines de centimètres du cochonnet.)
-//   - Boule : uniforme sur TOUTE L'AIRE DE JEU — de deux mètres du cercle
-//     à la ligne de fond, sur toute la largeur —, SANS TENIR COMPTE du
-//     cochonnet. La boule peut donc finir loin, ou sortir.
-//   - Cochonnet : tiré dans la zone VALABLE (6 à 10 m du cercle), pour ne
-//     pas enchaîner les relances. La règle portant sur l'endroit où il
-//     S'ARRÊTE, on tire le point d'arrêt voulu — sa distance et son écart
-//     latéral — et `chutePour` donne le point de chute qui l'y amène, SUR
-//     LA MÊME DIRECTION : exactement ce que fait `zoneDeChute`. (Convertir
-//     la seule composante en profondeur, puis décaler latéralement,
-//     allonge le lancer : 17 cm de trop au bord du terrain.)
+//
+// ON TIRE L'ENDROIT OÙ LA BOULE DOIT S'ARRÊTER, pas son point de chute :
+// c'est l'arrêt qui dit si le lancer est bon ou perdu. Entre les deux il y
+// a le roulé, et il est long — un « demi » posé à 10 m roule encore une
+// dizaine de mètres et finit hors du terrain. Tirer la CHUTE au hasard
+// mettait 79 % des boules dehors, contre 10 % à la fronde ; tirer l'ARRÊT
+// retombe sur elle au dixième près (11 %). `chutePour` donne ensuite le
+// point de chute qui mène à cet arrêt, SUR LA MÊME DIRECTION — exactement
+// ce que fait `zoneDeChute`. (Convertir la seule composante en profondeur,
+// puis décaler latéralement, allonge le lancer : 17 cm de trop au bord du
+// terrain.)
+//
+//   - Boule : l'arrêt est uniforme sur TOUTE L'AIRE DE JEU — de deux
+//     mètres du cercle à la ligne de fond, sur toute la largeur —, SANS
+//     TENIR COMPTE du cochonnet. La dispersion de la main qui tremble peut
+//     ensuite la mettre dehors.
+//   - Cochonnet : l'arrêt est tiré dans la zone VALABLE (6 à 10 m du
+//     cercle), pour ne pas enchaîner les relances.
+//
 // `rnd` pour les bancs ; sinon `Math.random`, sur le seul appareil qui
 // tient le chronomètre — exactement comme le bruit d'avant.
 export const RECUL_HASARD = 2;     // mètres : au plus près du cercle
@@ -731,15 +740,21 @@ export function cibleAuHasard(T, mene, coup, rnd) {
   const DEP = departDe(T), pm = pxParMetre(T);
   const xmin = R_BOULE + 4, xmax = T.W - R_BOULE - 4;
   const x = xmin + r0() * (xmax - xmin);
+  let arret;
   if (!mene || !mene.cochonnet) {
+    // le cochonnet : la zone valable est une DISTANCE au cercle
     const d = T.cochMin + r0() * ((T.cochMax || T.cochMin * 1.5) - T.cochMin);
     const dx = Math.max(-d, Math.min(d, x - DEP.x));
-    const dy = -Math.sqrt(Math.max(0, d * d - dx * dx));   // vers le fond
-    const chute = chutePour(T, "coch", d);
-    return { x: DEP.x + (dx / d) * chute, y: DEP.y + (dy / d) * chute };
+    arret = { x: DEP.x + dx, y: DEP.y - Math.sqrt(Math.max(0, d * d - dx * dx)) };
+  } else {
+    const ymin = R_BOULE + 4, ymax = DEP.y - RECUL_HASARD * pm;
+    arret = { x, y: ymin + r0() * (ymax - ymin) };
   }
-  const ymin = R_BOULE + 4, ymax = DEP.y - RECUL_HASARD * pm;
-  return { x, y: ymin + r0() * (ymax - ymin) };
+  // l'arrêt voulu → le point de chute qui l'y mène, même direction
+  const dx = arret.x - DEP.x, dy = arret.y - DEP.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const chute = chutePour(T, !mene || !mene.cochonnet ? "coch" : coup, d);
+  return { x: DEP.x + (dx / d) * chute, y: DEP.y + (dy / d) * chute };
 }
 
 // CE QUE LE CHRONOMÈTRE LANCE quand le temps est écoulé, pour le joueur
