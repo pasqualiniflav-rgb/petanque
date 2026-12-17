@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { FIGURES, ORDRE_FIGURES, COUVRE_CHEFS, ORDRE_CHEFS, POLOS, ORDRE_POLOS, Portrait, figureValide } from "./figures.jsx";
 import { CHARTES, ORDRE_CHARTES, charteDe } from "./chartes.js";
 import { dessinerVueJoueur, cameraVisee, cameraVoulue, cameraRepos, deprojeter, projeter, vueDe,
-         dessinerVisee, effetsNeufs, majEffets, semerPoussiere,
+         effetsNeufs, majEffets, semerPoussiere,
          retourNeuf, majRetour } from "./vuejoueur.js";
 
 // ------------------------------------------------------------------
 // Pétanque en ligne — jusqu'à 9 joueurs (3 équipes), temps réel.
-// Deux terrains au choix de l'hôte : Classique (vue entière) et
-// Long 10 m (caméra qui suit l'action + mini-carte).
+// Un seul terrain — la place du prototype — un seul lancer — la Donnée —
+// et une seule vue — celle du joueur (lot 7).
 // ------------------------------------------------------------------
 
 // Bandes hors-jeu visibles autour du terrain (côtés, fond, arrière) : le
@@ -17,7 +17,6 @@ import { dessinerVueJoueur, cameraVisee, cameraVoulue, cameraRepos, deprojeter, 
 const HORS_G = 28, HORS_H = 28, HORS_B = 8;
 // Bande de sable vue au-dessus de la ligne du fond (les pieds des poteaux
 // du score s'y posent). Rendu seulement.
-const HAUT_VUE = 28;
 // La largeur de la fenêtre s'adapte au ratio de l'appareil (voir
 // reglerLargeurVue) : le sable couvre tout, pas un pixel de fond de page
 // sur les côtés. Les coordonnées physiques, elles, ne bougent jamais.
@@ -37,6 +36,9 @@ let VIEW_H = 650;
 export const DENSITE_MAX = 2.5;
 let DENSITE = 1;
 export const densiteVue = () => DENSITE;
+// Les cotes de la fenêtre de jeu, pour les bancs : elles épousent la boîte
+// du terrain, en pixels CSS.
+export const dimensionsVue = () => ({ w: VIEW_W, h: VIEW_H });
 
 // ---------- Le compteur `?mesure` ----------------------------------
 // Il ne s'allume que si l'adresse porte `?mesure`, et il ne coûte alors
@@ -189,10 +191,9 @@ const CIBLES = [5, 9, 13];       // points pour gagner, au choix de l'hôte
 const TARGET = 13;               // valeur par défaut
 const cibleDe = st => (CIBLES.includes(st?.cible) ? st.cible : TARGET);
 const POLL_MS = 4000; // simple roue de secours : le flux temps réel fait le travail
-// Le prototype n'a pas de chronomètre ; le jeu en garde un. À la donnée il
-// faut poser la cible et tenir la main : 30 s. À la fronde, 20 s comme avant.
-const TEMPS_LANCER = 20;        // fronde
-const TEMPS_LANCER_DONNEE = 30; // donnée
+// Le prototype n'a pas de chronomètre ; le jeu en garde un. Il faut poser
+// la cible et tenir la main : 30 s.
+const TEMPS_LANCER_DONNEE = 30;
 const TEMPS_TOURNEE = 20; // secondes pour choisir à qui offrir la tournée
 const TEMPS_PAUSE = 120;  // au-delà, le joueur absent est remplacé par un bot
 const PAUSE_ALERTE = 30;  // décompte visible à partir de là
@@ -225,17 +226,12 @@ export const TERRAINS = {
     // Seize sous-pas : la boule la plus rapide (un cochonnet à pleine
     // force) avance alors de 11,7 px par sous-pas, sous le rayon d'une
     // boule — aucune ne traverse une autre.
-    subSteps: 16, angleMax: 10,
-    // LA FRONDE sur cette place : elle doit seulement couvrir le terrain,
-    // de ~5,5 m à ~14,5 m de portée — jusqu'à la ligne de fond, pour qu'une
-    // boule puisse encore se perdre au-delà. Pas de calibrage fin : elle
-    // n'est plus là que pour comparer.
-    vPoint: p => (12 + (p / 100) * 58) * 2.43,
-    vTir: 56, airMin: 150,
+    subSteps: 16,
+    // La vitesse du tir : le lancer à la donnée s'en sert pour poser sa
+    // chute un sous-pas avant le point visé (`corpsDonnee`).
+    vTir: 56,
     // Le cochonnet se lance entre 6 et 10 m du cercle.
     cochMin: 6 * PX_METRE, cochMax: 10 * PX_METRE,
-    volPoint: 0.5,
-    volCoch: 0.4, cochVif: 1.1,
   },
 };
 // Il n'y a plus qu'un terrain : toute partie, même enregistrée sur un
@@ -245,20 +241,6 @@ export const TERRAIN_UNIQUE = "place";
 // enregistrée avant le lot 6.
 const ANCIENS_TERRAINS = { classique: { W: 340, L: 520 }, long: { W: 640, L: 2750 } };
 
-// LA FRONDE garde les portées qu'elle avait avant le lot 6 ter — c'est tout
-// ce qu'on lui demande encore. Elles venaient d'un frottement exponentiel
-// de coefficient 0,9582 par image ; ce frottement n'existe plus, on garde
-// le NOMBRE, qui ne décrit désormais qu'une longueur.
-const FRONDE_MU = 0.9582;
-const FRONDE_GLISSE = (0.215 * FRONDE_MU) / (1 - FRONDE_MU);   // × vTir : la glisse du tir
-const porteeFronde = (v0, vol) => (v0 * (vol + (1 - vol) * FRONDE_MU)) / (1 - FRONDE_MU);
-const volFronde = (v0, vol) => (v0 * vol) / (1 - FRONDE_MU);
-
-// Règle d'or du tir : à force égale, il porte à la même distance que le
-// pointé. Le tir vole donc jusqu'à cette portée moins sa glisse.
-for (const T of Object.values(TERRAINS)) {
-  T.airTir = p => Math.max(T.airMin, porteeFronde(T.vPoint(p), T.volPoint) - FRONDE_GLISSE * T.vTir);
-}
 // Identité d'un tour de jeu. Elle change quand — et seulement quand — le tour
 // change : nouvelle mène, joueur différent, cochonnet posé, boule jouée.
 // Elle ignore `rev`, donc une écriture qui ne joue rien ne remet pas le
@@ -450,67 +432,6 @@ function newMene(st, firstTeam, num) {
   st.mene = { num, firstTeam, cochonnet: null, boules: [], left };
 }
 
-// ---------- Physique ----------------------------------------------
-
-// Le corps qui part du rond, tel que le jeu ET le bot le construisent.
-// Pointé : la boule vole une part (volPoint) de sa portée puis retombe et
-// roule ; la portée totale reste celle d'avant le lot 6 ter, pour ne pas
-// dérégler la comparaison. En vol elle ne touche rien : on peut passer
-// par-dessus une boule. Tir : elle vole jusqu'au point de chute et frappe
-// sec. Cochonnet : même modèle, avec sa propre part en vol et sa vivacité.
-export function corpsLance(T, genre, puissance, rad, sup) {
-  const DEP = departDe(T);
-  const dx = Math.sin(rad), dy = -Math.cos(rad);
-  const L = loisDe(T);
-  if (genre === "tir") {
-    // La fronde garde la glisse qu'elle avait : c'est sa portée qu'on
-    // conserve, pas sa balistique. Le roulé, lui, est bien le nouveau —
-    // freinage constant — et on remonte la vitesse qu'il faut pour glisser
-    // d'autant.
-    const glisse = FRONDE_GLISSE * T.vTir;
-    const airT = T.airTir(puissance);
-    return { x: DEP.x, y: DEP.y, r: R_BOULE, mass: MASSE_BOULE, kind: "boule", tir: true,
-             air: airT,
-             chute: Math.min(1, Math.sqrt(2 * L.decBoule * glisse) / T.vTir),
-             vz: (L.g * (airT / T.vTir)) / 2,
-             vx: dx * T.vTir, vy: dy * T.vTir, ...sup };
-  }
-  // LA FRONDE sous les lois du lot 6 ter. Sa portée reste celle d'avant —
-  // c'est tout ce qu'on lui demande —, et son vol aussi : on calcule
-  // seulement ce que la boule doit garder au sol pour rouler ce qui reste,
-  // à freinage constant.
-  const coch = genre === "coch";
-  const v0 = T.vPoint(puissance) * (coch ? T.cochVif : 1);
-  const vol = coch ? T.volCoch : T.volPoint;
-  const air = volFronde(v0, vol);
-  const v = (1 - vol) * v0;
-  const roule = Math.max(0, porteeFronde(v0, vol) - air);
-  const dec = coch ? L.decCoch : L.decBoule;
-  return { x: DEP.x, y: DEP.y, r: coch ? R_COCH : R_BOULE,
-           mass: coch ? MASSE_COCH : MASSE_BOULE,
-           kind: coch ? "coch" : "boule", air,
-           chute: Math.min(1, Math.sqrt(2 * dec * roule) / v),
-           // la fronde ne suit pas de balistique : on lui donne la cloche
-           // symétrique de son temps de vol, juste pour le dessin
-           vz: (L.g * (air / Math.max(1e-6, v))) / 2,
-           vx: dx * v, vy: dy * v, ...sup };
-}
-
-// LE GESTE DE LA FRONDE, en fonction pure : du point de départ du glissé au
-// couple (angle, force). Sortie du gestionnaire sans changer une opération,
-// pour que `tests/visee.js` puisse prouver qu'elle n'a pas bougé.
-export function gesteFronde(T, x0, y0, x, y) {
-  const dx = x - x0, dy = y - y0;
-  const len = Math.hypot(dx, dy);
-  const A = T.angleMax;
-  // un glissé à 40° de la verticale donne l'angle maximal du terrain :
-  // la même amplitude de geste sert les deux terrains
-  const brut = (Math.atan2(-dx, dy) * 180) / Math.PI;
-  const angle = Math.round(Math.max(-A, Math.min(A, brut * (A / 40))));
-  const power = Math.round(Math.max(25, Math.min(100, 25 + ((len - 24) / 190) * 75)));
-  return { angle, power, valide: dy > 24 && len > 24 };
-}
-
 // ---------- Le lancer à la donnée ---------------------------------
 // Le joueur ne règle plus de force : il pose l'endroit où la boule doit
 // tomber et choisit la hauteur du coup. On calcule la vitesse qui l'y
@@ -685,9 +606,8 @@ export function dispersion(T, distancePx, coup, s) {
 
 // LE TIRAGE DU POINT DE CHUTE. Uniforme dans l'ellipse (rayon √u), grand
 // axe le long de la direction du lancer. Il se fait UNE SEULE FOIS, sur
-// l'appareil du lanceur, au moment du lancer — comme le bruit angulaire de
-// la fronde. Jamais dans la simulation : les autres appareils rejouent le
-// corps reçu.
+// l'appareil du lanceur, au moment du lancer. Jamais dans la simulation :
+// les autres appareils rejouent le corps reçu.
 export function tirerChute(T, cible, coup, s, rnd) {
   const r0 = rnd || Math.random;
   const DEP = departDe(T);
@@ -714,14 +634,19 @@ export function etatVisee(V) {
 // CE QUE LE CHRONOMÈTRE LANCE quand le temps est écoulé, pour le joueur
 // dont c'est le tour SUR CET APPAREIL. Une cible posée est une intention :
 // la boule part avec la visée de cet instant — la cible du moment, et la
-// concentration du moment. Sans cible posée, ou à la fronde, on rend null :
-// l'appelant lance au hasard, exactement comme avant.
-export function lancerDuChrono(lancer, V, coup) {
-  if (lancer !== "donnee" || !V || !V.cible) return null;
-  return { coup, cible: { ...V.cible }, s: etatVisee(V).s };
+// concentration du moment.
+// Sans cible posée, la boule part quand même : vers `defaut` (la zone de
+// chute du coup en cours, là où la caméra regardait déjà), main libre —
+// s = 1,7, la plus grosse dispersion du jeu. C'est le « lancer tout seul »
+// depuis le retrait de la fronde (lot 7), qui emportait avec elle le
+// couple (angle, force) tiré au hasard.
+export function lancerDuChrono(V, coup, defaut) {
+  if (V && V.cible) return { coup, cible: { ...V.cible }, s: etatVisee(V).s };
+  if (!defaut) return null;
+  return { coup, cible: { ...defaut }, s: 1.7 };
 }
 
-// LE CORPS LANCÉ À LA DONNÉE. Même format que corpsLance : il part de
+// LE CORPS LANCÉ À LA DONNÉE. Il part de
 // departDe(T), vole jusqu'au point de chute (déjà tiré, en coordonnées
 // terrain), puis roule. `point` ne descend jamais de l'écran : la
 // conversion se fait à la frontière de l'interface.
@@ -982,19 +907,8 @@ export function doitJouerPourLeBot(st, meId, depuisMs) {
   return hote && hote.id === meId ? true : depuisMs >= GRACE_BOT_MS;
 }
 
-// Rejoue un lancer dans le vide : mêmes corps, même physique, mais rien
-// n'est affiché ni enregistré.
-export function simulerCoup(st, T, team, angle, power, mode) {
-  const bodies = makeBodies(st);
-  const rad = (angle * Math.PI) / 180;
-  const genre = !st.mene.cochonnet ? "coch" : mode === "tir" ? "tir" : "point";
-  bodies.push(corpsLance(T, genre, power, rad, genre === "coch" ? {} : { team }));
-  let n = 0;
-  while (stepPhysics(bodies, T) && n++ < 900) {}
-  return bodies;
-}
-// Le même, à la donnée : le bot pose un point de chute, sans dispersion.
-// Sa main tremblera après, au lancer.
+// Rejoue un lancer dans le vide, à la donnée : le bot pose un point de
+// chute, sans dispersion. Sa main tremblera après, au lancer.
 export function simulerDonnee(st, T, team, coup, cible) {
   const bodies = makeBodies(st);
   const genre = !st.mene.cochonnet ? "coch" : coup;
@@ -1060,7 +974,7 @@ export function zoneDeChute(T, mene, coup) {
   const coch = mene && mene.cochonnet;
   if (!coch) {
     // Phase cochonnet : ni cible ni cochonnet à regarder. On vise le milieu
-    // de la zone légale, celle-là même que la mini-carte grave en creux.
+    // de la zone légale.
     const vise = (T.cochMin + (T.cochMax || T.cochMin * 1.5)) / 2;
     return { x: DEP.x, y: DEP.y - chutePour(T, "coch", vise) };
   }
@@ -1677,68 +1591,6 @@ function dessinerDecorStylise(cx, W, H) {
 // Ombre de platane projetée sur le terrain : une couronne de folioles
 // percée de taches de lumière, pré-rendue une fois puis posée le long du
 // terrain. Même générateur ensemencé : identique sur tous les appareils.
-const OMBRE_R = 120;
-let ombreCache = null;
-
-function textureOmbrePlatane() {
-  if (ombreCache) return ombreCache;
-  const R = OMBRE_R;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = R * 2;
-  const cx = cv.getContext("2d");
-  let seed = 991733;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const flou = f => { if ("filter" in cx) cx.filter = f; }; // bords doux si le navigateur sait
-
-  // 1. l'ombre du tronc arrive du bord du terrain
-  flou("blur(4px)");
-  cx.fillStyle = "rgba(62,52,30,0.28)";
-  cx.beginPath();
-  cx.moveTo(0, R - 15); cx.lineTo(R * 0.7, R - 6);
-  cx.lineTo(R * 0.7, R + 6); cx.lineTo(0, R + 15);
-  cx.closePath(); cx.fill();
-
-  // 2. masse générale de la couronne, fondue sur les bords
-  flou("blur(9px)");
-  const masse = cx.createRadialGradient(R, R, R * 0.1, R, R, R);
-  masse.addColorStop(0, "rgba(62,52,30,0.20)");
-  masse.addColorStop(0.65, "rgba(62,52,30,0.15)");
-  masse.addColorStop(1, "rgba(62,52,30,0)");
-  cx.fillStyle = masse;
-  cx.beginPath(); cx.arc(R, R, R, 0, Math.PI * 2); cx.fill();
-
-  // 3. folioles : le grain du feuillage
-  flou("blur(1.6px)");
-  for (let i = 0; i < 420; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = Math.pow(rnd(), 0.55) * R;
-    const rx = 3 + rnd() * 7;
-    cx.fillStyle = `rgba(58,48,26,${(0.07 + rnd() * 0.09).toFixed(3)})`;
-    cx.beginPath();
-    cx.ellipse(R + Math.cos(a) * d, R + Math.sin(a) * d, rx, rx * (0.45 + rnd() * 0.4), rnd() * Math.PI, 0, Math.PI * 2);
-    cx.fill();
-  }
-
-  // 4. taches de soleil entre les feuilles, plus larges vers le bord
-  cx.globalCompositeOperation = "destination-out";
-  flou("blur(1.4px)");
-  for (let i = 0; i < 260; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = Math.sqrt(rnd()) * R * 1.02;
-    const bord = d / R;
-    const rx = 1.8 + rnd() * (2.5 + bord * 7);
-    cx.fillStyle = `rgba(0,0,0,${(0.34 + bord * 0.6).toFixed(3)})`;
-    cx.beginPath();
-    cx.ellipse(R + Math.cos(a) * d, R + Math.sin(a) * d, rx, rx * (0.5 + rnd() * 0.6), rnd() * Math.PI, 0, Math.PI * 2);
-    cx.fill();
-  }
-  cx.globalCompositeOperation = "source-over";
-  flou("none");
-  ombreCache = cv;
-  return cv;
-}
-
-// Bande pré-rendue une fois : dessinée à chaque image, elle doit être bon marché
 function bandeDecor() {
   if (decorCache) return decorCache;
   const cv = document.createElement("canvas");
@@ -1748,689 +1600,6 @@ function bandeDecor() {
   else dessinerDecorStylise(cx, decorLargeur(), BANDE_H);
   decorCache = cv;
   return cv;
-}
-
-// ---------- Sable -------------------------------------------------
-// Le sol est peint en deux calques pré-rendus : une tuile de gravier
-// répétable (le grain, vu de près) et une carte de nuances étirée sur
-// tout le terrain (zones claires, terre tassée, traces de râteau).
-// Générateurs ensemencés : même terrain partout, aucun scintillement.
-
-const TUILE_SABLE = 256;
-let tuileCache = null, motifSable = null, motifCtx = null, nuancesCache = null;
-
-function tuileSable() {
-  if (tuileCache) return tuileCache;
-  const N = TUILE_SABLE;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = N;
-  const cx = cv.getContext("2d");
-  let seed = 314159;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-  cx.fillStyle = "#d7c397";
-  cx.fillRect(0, 0, N, N);
-  // poussière : le grain fin de la terre battue
-  const teintes = ["rgba(178,152,107,0.40)", "rgba(236,224,192,0.38)",
-                   "rgba(150,124,84,0.30)", "rgba(208,190,148,0.45)"];
-  for (let i = 0; i < 34000; i++) {
-    cx.fillStyle = teintes[Math.floor(rnd() * teintes.length)];
-    cx.fillRect(Math.floor(rnd() * N), Math.floor(rnd() * N), 1, 1);
-  }
-  // graviers : petits, nombreux et peu contrastés ; chacun reposé de
-  // l'autre côté des bords pour que la tuile se répète sans couture
-  for (let i = 0; i < 520; i++) {
-    const x = rnd() * N, y = rnd() * N;
-    const r = 0.8 + rnd() * 1.7, ang = rnd() * Math.PI;
-    const clair = `rgba(233,221,189,${(0.3 + rnd() * 0.28).toFixed(2)})`;
-    const eclat = `rgba(252,246,226,${(0.18 + rnd() * 0.2).toFixed(2)})`;
-    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {
-      if (x + dx < -4 || x + dx > N + 4 || y + dy < -4 || y + dy > N + 4) continue;
-      cx.fillStyle = "rgba(122,94,52,0.2)"; // le caillou pose sa petite ombre
-      cx.beginPath();
-      cx.ellipse(x + dx + 0.8, y + dy + 0.9, r, r * 0.74, ang, 0, Math.PI * 2);
-      cx.fill();
-      cx.fillStyle = clair;
-      cx.beginPath();
-      cx.ellipse(x + dx, y + dy, r, r * 0.72, ang, 0, Math.PI * 2);
-      cx.fill();
-      cx.fillStyle = eclat; // le soleil accroche la face tournée vers lui
-      cx.beginPath();
-      cx.ellipse(x + dx - r * 0.28, y + dy - r * 0.26, r * 0.45, r * 0.32, ang, 0, Math.PI * 2);
-      cx.fill();
-    }
-  }
-  // quelques cailloux plus gros, posés çà et là : ils donnent l'échelle
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * N, y = rnd() * N;
-    const r = 2.2 + rnd() * 1.7, ang = rnd() * Math.PI;
-    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) {
-      if (x + dx < -8 || x + dx > N + 8 || y + dy < -8 || y + dy > N + 8) continue;
-      cx.fillStyle = "rgba(112,86,48,0.26)";
-      cx.beginPath();
-      cx.ellipse(x + dx + 1.3, y + dy + 1.4, r, r * 0.7, ang, 0, Math.PI * 2);
-      cx.fill();
-      const g = cx.createRadialGradient(x + dx - r * 0.3, y + dy - r * 0.3, r * 0.1, x + dx, y + dy, r);
-      g.addColorStop(0, "rgba(250,244,224,0.75)");
-      g.addColorStop(1, "rgba(196,176,134,0.6)");
-      cx.fillStyle = g;
-      cx.beginPath();
-      cx.ellipse(x + dx, y + dy, r, r * 0.72, ang, 0, Math.PI * 2);
-      cx.fill();
-    }
-  }
-  tuileCache = cv;
-  return cv;
-}
-
-function motifDuSable(ctx) {
-  if (motifSable && motifCtx === ctx) return motifSable;
-  motifCtx = ctx;
-  motifSable = ctx.createPattern(tuileSable(), "repeat");
-  return motifSable;
-}
-
-// Nuances du terrain, rendues en basse définition puis étirées : elles
-// cassent la répétition de la tuile sans coûter cher.
-function nuancesDuSable(T) {
-  const cle = T.W + "x" + T.L;
-  if (nuancesCache && nuancesCache.cle === cle) return nuancesCache.cv;
-  const w = Math.max(48, Math.round(T.W / 8)), h = Math.max(48, Math.round(T.L / 8));
-  const cv = document.createElement("canvas");
-  cv.width = w; cv.height = h;
-  const cx = cv.getContext("2d");
-  let seed = 4242 + T.L;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-
-  const taches = (rgb, a, n, rmin, rmax) => {
-    for (let i = 0; i < n; i++) {
-      const x = rnd() * w, y = rnd() * h, r = rmin + rnd() * (rmax - rmin);
-      const g = cx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(${rgb},${a})`);
-      g.addColorStop(1, `rgba(${rgb},0)`);
-      cx.fillStyle = g;
-      cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
-    }
-  };
-  const n = Math.max(6, Math.round((w * h) / 1400));
-  taches("255,246,220", 0.2, n, w * 0.12, w * 0.45); // zones sèches, poussiéreuses
-  taches("108,88,54", 0.15, n, w * 0.1, w * 0.4);     // terre tassée par les passages
-  taches("150,126,86", 0.1, n * 2, w * 0.04, w * 0.14);
-
-  // traces de râteau : le terrain a été préparé avant la partie
-  cx.lineWidth = 1;
-  for (let i = 0; i < Math.round(h / 9); i++) {
-    const y = rnd() * h;
-    cx.strokeStyle = rnd() > 0.5 ? "rgba(255,248,226,0.07)" : "rgba(104,84,52,0.06)";
-    cx.beginPath();
-    cx.moveTo(0, y);
-    cx.bezierCurveTo(w * 0.3, y + (rnd() - 0.5) * 5, w * 0.7, y + (rnd() - 0.5) * 5, w, y + (rnd() - 0.5) * 4);
-    cx.stroke();
-  }
-  nuancesCache = { cle, cv };
-  return cv;
-}
-
-// ---------- Traces dans le sable ----------------------------------
-// Calque local, jamais synchronisé : chaque appareil rejoue les mêmes
-// lancers, donc tout le monde voit naturellement les mêmes traces sans
-// qu'on ait besoin de les échanger.
-
-// Deux calques : celui des coups passés (cv) et celui du coup en cours
-// (tmp), redessiné d'un trait à chaque image puis fusionné à l'arrivée.
-// Sans cela le sillon se repeindrait des centaines de fois sur lui-même.
-let traces = null;
-
-function calqueTraces(T) {
-  const cle = T.W + "x" + T.L;
-  if (traces && traces.cle === cle) return traces;
-  const ech = T.camera ? 0.5 : 1; // le grand terrain se contente d'un demi-calque
-  const w = Math.round(T.W * ech), h = Math.round(T.L * ech);
-  const cv = document.createElement("canvas");
-  cv.width = w; cv.height = h;
-  const tmp = document.createElement("canvas");
-  tmp.width = w; tmp.height = h;
-  traces = { cv, cx: cv.getContext("2d"), tmp, tcx: tmp.getContext("2d"), cle, ech };
-  return traces;
-}
-
-function reinitialiserTraces() {
-  if (!traces) return;
-  traces.cx.clearRect(0, 0, traces.cv.width, traces.cv.height);
-  traces.tcx.clearRect(0, 0, traces.tmp.width, traces.tmp.height);
-}
-
-// Entre deux mènes le terrain est ratissé : il n'en reste qu'un souvenir
-function estomperTraces(garde) {
-  if (!traces) return;
-  const { cx, cv } = traces;
-  cx.save();
-  cx.globalCompositeOperation = "destination-out";
-  cx.fillStyle = `rgba(0,0,0,${1 - garde})`;
-  cx.fillRect(0, 0, cv.width, cv.height);
-  cx.restore();
-}
-
-// Le coup est joué : son sillon rejoint les anciens
-export function fusionnerTraces() {
-  if (!traces) return;
-  traces.cx.drawImage(traces.tmp, 0, 0);
-  traces.tcx.clearRect(0, 0, traces.tmp.width, traces.tmp.height);
-}
-
-// Point de chute d'un tir : cratère, bourrelet et sable projeté devant
-function marquerImpact(cx, b, ech) {
-  const x = b.x * ech, y = b.y * ech, r = b.r * ech;
-  cx.fillStyle = "rgba(96,74,42,0.14)";
-  cx.beginPath(); cx.ellipse(x, y, r * 1.15, r * 0.95, 0, 0, Math.PI * 2); cx.fill();
-  cx.strokeStyle = "rgba(252,246,228,0.12)";
-  cx.lineWidth = Math.max(1, r * 0.4);
-  cx.beginPath(); cx.ellipse(x, y, r * 1.32, r * 1.1, 0, 0, Math.PI * 2); cx.stroke();
-  const ang = Math.atan2(b.vy, b.vx);
-  cx.strokeStyle = "rgba(240,230,200,0.1)";
-  cx.lineWidth = Math.max(1, r * 0.18);
-  for (let i = -2; i <= 2; i++) {
-    const a = ang + i * 0.3, d = r * 1.15, l = r * (2.3 - Math.abs(i) * 0.5);
-    cx.beginPath();
-    cx.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
-    cx.lineTo(x + Math.cos(a) * (d + l), y + Math.sin(a) * (d + l));
-    cx.stroke();
-  }
-}
-
-// Appelée à chaque image de la simulation : ce qui roule creuse son
-// sillon, ce qui retombe marque son impact. Elle ne fait que lire la
-// position des corps — la physique l'ignore complètement.
-// Atterrissage d'un pointé : la boule se pose, elle ne creuse presque rien
-function marquerPose(cx, b, ech) {
-  const x = b.x * ech, y = b.y * ech, r = b.r * ech;
-  cx.fillStyle = "rgba(96,74,42,0.09)";
-  cx.beginPath(); cx.ellipse(x, y, r * 0.95, r * 0.78, 0, 0, Math.PI * 2); cx.fill();
-  cx.strokeStyle = "rgba(250,244,226,0.08)";
-  cx.lineWidth = Math.max(1, r * 0.26);
-  cx.beginPath(); cx.ellipse(x, y, r * 1.12, r * 0.92, 0, 0, Math.PI * 2); cx.stroke();
-}
-
-// Appelée à chaque image de la simulation : ce qui roule écarte un peu de
-// sable, ce qui retombe marque son point de chute. Elle ne fait que lire
-// la position des corps — la physique l'ignore complètement.
-// `inscrire` à faux pendant un « Revoir » : on suit le vol sans creuser.
-export function marquerTraces(bodies, T, inscrire = true) {
-  const t = calqueTraces(T);
-  const { tcx, ech } = t;
-  if (inscrire) {
-    tcx.clearRect(0, 0, t.tmp.width, t.tmp.height);
-    tcx.lineCap = "round";
-    tcx.lineJoin = "round";
-  }
-  for (const b of bodies) {
-    const enVol = b.air > 0;
-    const avance = b._tx === undefined ? 0 : Math.hypot(b.x - b._tx, b.y - b._ty);
-    b._tx = b.x; b._ty = b.y;
-
-    // Le vol est dans la simulation : on n'en déduit que la hauteur
-    // apparente (une cloche) et le moment de la retombée.
-    if (b._air0 === undefined) b._air0 = b.air || 0;
-    if (enVol) {
-      b._lob = b._air0 > 0 ? Math.sin((1 - b.air / b._air0) * Math.PI) : 0;
-      b._saut = true; // rien au sol tant qu'elle vole
-      if (b.tir) { // sillage de la boule tirée : purement visuel
-        const sil = b._sillage || (b._sillage = []);
-        sil.push({ x: b.x, y: b.y, h: b._lob * 16 });
-        if (sil.length > 10) sil.shift();
-      }
-      continue;
-    }
-    if (b._sillage && b._sillage.length) b._sillage = b._sillage.slice(-Math.max(0, b._sillage.length - 2));
-    if (b._tAir > 0 && !b.dead) {
-      b._lob = 0;
-      if (inscrire) (b.tir ? marquerImpact : marquerPose)(t.cx, b, ech);
-    }
-    b._tAir = b.air || 0;
-    if (!b.dead) {
-      if (enVol) b._saut = true; // le vol coupe le sillon en deux tronçons
-      else {
-        const segs = b._sillon || (b._sillon = []);
-        if (b._saut || !segs.length) { segs.push([]); b._saut = false; }
-        const seg = segs[segs.length - 1];
-        const der = seg[seg.length - 1];
-        if (!der || Math.hypot(b.x - der.x, b.y - der.y) > 1.5) seg.push({ x: b.x, y: b.y });
-      }
-    }
-    const segs = b._sillon;
-    if (!segs || !inscrire) continue;
-    const w = b.r * (b.kind === "coch" ? 0.75 : 0.95) * ech;
-    const tracer = (couleur, largeur, depuis) => {
-      tcx.strokeStyle = couleur;
-      tcx.lineWidth = largeur;
-      tcx.beginPath();
-      for (const seg of segs) {
-        const d = depuis ? Math.max(0, seg.length - 14) : 0;
-        if (seg.length - d < 2) continue;
-        tcx.moveTo(seg[d].x * ech, seg[d].y * ech);
-        for (let i = d + 1; i < seg.length; i++) tcx.lineTo(seg[i].x * ech, seg[i].y * ech);
-      }
-      tcx.stroke();
-    };
-    tracer("rgba(250,243,223,0.055)", w * 1.4);   // sable écarté sur les bords
-    tracer("rgba(100,76,42,0.06)", w);            // passage de la boule
-    tracer("rgba(100,76,42,0.05)", w * 0.8, true); // elle s'appuie un peu en finissant
-  }
-}
-
-// ---------- Boules ------------------------------------------------
-// Chaque boule est pré-rendue en sprite, trois fois plus finement qu'à
-// l'écran : on peut y soigner les reflets sans les recalculer soixante
-// fois par seconde. Une sprite par couleur d'équipe, plus le cochonnet.
-
-// Les dégradés sont définis une fois dans un cercle unité, puis mis à
-// l'échelle au moment du tracé : on garde le contour vectoriel — donc
-// parfaitement net — sans reconstruire un dégradé par boule et par image.
-
-const palettes = new Map();
-let palettesCtx = null, spriteOmbre = null;
-
-function teinte(hex, vers, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  return `rgb(${c.map((v, i) => Math.round(v + (vers[i] - v) * f)).join(",")})`;
-}
-
-const BLANC = [255, 255, 255], NOIR = [0, 0, 0];
-
-function paletteBoule(ctx, cle) {
-  if (palettesCtx !== ctx) { palettes.clear(); palettesCtx = ctx; }
-  if (palettes.has(cle)) return palettes.get(cle);
-  const bois = cle === "coch";
-  // Un dégradé décentré doit porter au-delà du rayon 1, sinon tout le
-  // quart opposé à la lumière tombe d'un coup dans la teinte de fin.
-  const unite = (x, y, r0, r1, couleurs) => {
-    const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
-    for (const [p, c] of couleurs) g.addColorStop(p, c);
-    return g;
-  };
-  const p = {
-    // acier teinté : éclairé au haut-gauche, presque noir au bas-droite
-    corps: unite(-0.4, -0.45, 0.02, 1.62, bois
-      ? [[0, "#fff8e6"], [0.22, "#f7c264"], [0.5, "#d9922e"], [0.78, "#9c5e17"], [1, "#6d400f"]]
-      : [[0, teinte(cle, BLANC, 0.82)], [0.18, teinte(cle, BLANC, 0.36)],
-         [0.38, teinte(cle, BLANC, 0.1)], [0.6, cle],
-         [0.8, teinte(cle, NOIR, 0.46)], [1, teinte(cle, NOIR, 0.8)]]),
-    // le ciel se pose sur la calotte, le sable chaud renvoie par en bas
-    ciel: unite(0, 0, 0, 1, [[0, bois ? "rgba(255,242,214,0.3)" : "rgba(190,228,248,0.36)"],
-                          [0.6, bois ? "rgba(255,242,214,0.11)" : "rgba(190,228,248,0.13)"],
-                          [1, "rgba(190,228,248,0)"]]),
-    sol: unite(0, 0, 0, 1, [[0, "rgba(236,206,146,0.42)"], [0.6, "rgba(236,206,146,0.16)"],
-                         [1, "rgba(236,206,146,0)"]]),
-    // éclat du soleil : petit, franc, légèrement fondu sur les bords
-    eclat: unite(0, 0, 0, 1, [[0, "rgba(255,255,255,0.98)"], [0.45, "rgba(255,255,255,0.9)"],
-                           [0.75, "rgba(255,255,255,0.35)"], [1, "rgba(255,255,255,0)"]]),
-    // le contour bas reste dans l'ombre : la boule est posée, pas collée
-    creux: unite(-0.2, -0.24, 0.36, 1.32, [[0, "rgba(0,0,0,0)"], [0.78, "rgba(18,12,4,0.12)"],
-                                           [1, "rgba(18,12,4,0.46)"]]),
-  };
-  palettes.set(cle, p);
-  return p;
-}
-
-// Une boule d'acier teintée, vue du dessus, soleil bas au haut-gauche
-function dessinerBoule(ctx, x, y, r, cle) {
-  const p = paletteBoule(ctx, cle);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.clip(); // tous les reflets restent dans la sphère
-  const pose = (grad, dx, dy, rx, ry) => {
-    ctx.save();
-    ctx.translate(dx * r, dy * r);
-    ctx.scale(rx * r, ry * r);
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  };
-  pose(p.corps, 0, 0, 1, 1);
-  pose(p.ciel, -0.08, -0.52, 0.78, 0.4);
-  pose(p.sol, 0.12, 0.64, 0.66, 0.3);
-  // liseré d'acier sur le bord opposé à la lumière
-  ctx.strokeStyle = "rgba(255,248,230,0.17)";
-  ctx.lineWidth = r * 0.12;
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.94, 0.35, 2.5);
-  ctx.stroke();
-  if (cle !== "coch") { // stries de la boule de pétanque, à peine marquées
-    ctx.strokeStyle = "rgba(255,255,255,0.07)";
-    ctx.lineWidth = Math.max(0.5, r * 0.07);
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 0.9, r * (0.52 + i * 0.17), -0.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-  pose(p.creux, 0, 0, 1, 1);
-  pose(p.eclat, -0.37, -0.43, 0.3, 0.2);
-  ctx.restore();
-}
-
-// Ombre portée : une tache douce, étirée et pâlie quand la boule s'élève
-function spriteOmbreBoule() {
-  if (spriteOmbre) return spriteOmbre;
-  const S = 96;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = S;
-  const cx = cv.getContext("2d");
-  const g = cx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, "rgba(58,44,22,0.5)");
-  g.addColorStop(0.42, "rgba(58,44,22,0.3)");
-  g.addColorStop(0.75, "rgba(58,44,22,0.09)");
-  g.addColorStop(1, "rgba(58,44,22,0)");
-  cx.fillStyle = g;
-  cx.fillRect(0, 0, S, S);
-  spriteOmbre = cv;
-  return cv;
-}
-
-// ---------- Lumière de fin d'après-midi ---------------------------
-// Voile chaud et vignettage, pré-rendus une fois pour tout le canvas :
-// ils relient la bande de décor et le terrain sous une même lumière.
-
-let voileCache = null;
-
-function voileLumiere() {
-  if (voileCache) return voileCache;
-  const cv = document.createElement("canvas");
-  cv.width = VIEW_W; cv.height = VIEW_H;
-  const cx = cv.getContext("2d");
-  // le soleil est bas à droite : la lumière traverse la scène en biais
-  const chaud = cx.createLinearGradient(VIEW_W, 0, 0, VIEW_H);
-  chaud.addColorStop(0, "rgba(255,206,124,0.16)");
-  chaud.addColorStop(0.4, "rgba(255,196,118,0.07)");
-  chaud.addColorStop(1, "rgba(86,74,128,0.08)"); // à l'opposé, l'ombre bleuit
-  cx.fillStyle = chaud;
-  cx.fillRect(0, 0, VIEW_W, VIEW_H);
-  // vignettage : les bords s'éteignent doucement
-  const vig = cx.createRadialGradient(
-    VIEW_W * 0.5, VIEW_H * 0.46, VIEW_W * 0.3,
-    VIEW_W * 0.5, VIEW_H * 0.46, VIEW_H * 0.7);
-  vig.addColorStop(0, "rgba(38,28,12,0)");
-  vig.addColorStop(0.65, "rgba(38,28,12,0.08)");
-  vig.addColorStop(1, "rgba(38,28,12,0.3)");
-  cx.fillStyle = vig;
-  cx.fillRect(0, 0, VIEW_W, VIEW_H);
-  voileCache = cv;
-  return cv;
-}
-
-// ---------- Dessin ------------------------------------------------
-
-// LA FENÊTRE DE LA VUE DU DESSUS, en coordonnées terrain. Un seul endroit
-// pour la caméra du grand terrain et le coin haut-gauche qui en découle :
-// le dessin et la conversion doigt → terrain doivent partager exactement la
-// même transformation, sinon la cible glisse sous le doigt.
-// Les cotes de la fenêtre de jeu, pour les bancs : elles épousent la
-// boîte du terrain, en pixels CSS.
-export const dimensionsVue = () => ({ w: VIEW_W, h: VIEW_H });
-
-export function fenetreDessus(T, foc) {
-  if (!T.camera || !foc) return { x: -(VIEW_W - T.W) / 2, y: -HAUT_VUE, cam: null };
-  const cam = { // la fenêtre peut montrer les bandes hors-jeu
-    x: Math.max(VIEW_W / 2 - HORS_G, Math.min(T.W + HORS_G - VIEW_W / 2, foc.x)),
-    y: Math.max(VIEW_H / 2 - HAUT_VUE, Math.min(T.L + HORS_B - VIEW_H / 2, foc.y)),
-  };
-  return { x: cam.x - VIEW_W / 2, y: cam.y - VIEW_H / 2, cam };
-}
-// L'inverse : un point de l'écran (repère du canvas de jeu) → le terrain.
-export const terrainDepuisCanvas = (T, foc, p) => {
-  const fen = fenetreDessus(T, foc);
-  return { x: p.x + fen.x, y: p.y + fen.y };
-};
-
-export function drawField(ctx, st, bodiesOverride, aim, ivresse, T) {
-  const list = bodiesOverride || makeBodies(st);
-  const START = departDe(T);
-  const D = DENSITE;   // le canvas est à la densité de l'écran, le dessin en CSS
-  ctx.setTransform(D, 0, 0, D, 0, 0);
-  ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-
-  // Caméra du grand terrain : elle suit ce qui bouge, sinon le cochonnet
-  let cam = null;
-  if (T.camera) {
-    let cible = null, vmax = 0.5;
-    for (const b of list) {
-      if (b.dead) continue;
-      const sp = Math.hypot(b.vx || 0, b.vy || 0);
-      if (sp > vmax) { vmax = sp; cible = b; }
-    }
-    const coch = list.find(b => b.kind === "coch" && !b.dead);
-    // Pendant la visée, on regarde d'où l'on joue : le cercle de lancer, comme
-    // au vrai boulodrome. Dès que la boule part, la caméra la suit.
-    // `aim.foc` : le point que la visée impose à la caméra. Le lancer à la
-    // donnée s'en sert pour se caler sur la cible — et pour la FIGER pendant
-    // le geste, sans quoi la cible glisserait sous le doigt. Absent, la
-    // caméra regarde le cercle de lancer, comme à la fronde.
-    const foc = cible || (aim && aim.foc) || (aim ? departDe(T) : null) || coch || { x: T.W / 2, y: T.L * 0.45 };
-    cam = fenetreDessus(T, foc).cam;
-  }
-  // coin haut-gauche de la fenêtre, en coordonnées terrain
-  const fen = cam ? { x: cam.x - VIEW_W / 2, y: cam.y - VIEW_H / 2 } : { x: -(VIEW_W - T.W) / 2, y: -HAUT_VUE };
-
-  // La bande de décor a son propre canvas, au-dessus : ce canvas-ci ne
-  // contient QUE le terrain, du premier au dernier pixel.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, VIEW_W, VIEW_H);
-  ctx.clip();
-  ctx.setTransform(D, 0, 0, D, -fen.x * D, -fen.y * D);
-
-  // sable : le grain couvre toute la fenêtre, bandes hors-jeu comprises ;
-  // nuances et traces ne concernent que le terrain lui-même. On ne peint
-  // que la portion visible : le grand terrain fait 640 x 2750.
-  ctx.fillStyle = motifDuSable(ctx);
-  ctx.fillRect(fen.x, fen.y, VIEW_W, VIEW_H);
-  ctx.fillStyle = "rgba(60,45,20,0.07)"; // hors des lignes, le sable est un peu plus terne
-  ctx.fillRect(fen.x, fen.y, VIEW_W, VIEW_H);
-  const vue = { x: Math.max(0, fen.x), y: Math.max(0, fen.y) };
-  vue.w = Math.min(T.W, fen.x + VIEW_W) - vue.x;
-  vue.h = Math.min(T.L, fen.y + VIEW_H) - vue.y;
-  ctx.fillStyle = motifDuSable(ctx); // le terrain lui-même, net
-  ctx.fillRect(vue.x, vue.y, vue.w, vue.h);
-  const nu = nuancesDuSable(T);
-  ctx.drawImage(nu,
-    (vue.x / T.W) * nu.width, (vue.y / T.L) * nu.height,
-    (vue.w / T.W) * nu.width, (vue.h / T.L) * nu.height,
-    vue.x, vue.y, vue.w, vue.h);
-
-  // traces laissées par les boules depuis le début de la partie
-  const tr = calqueTraces(T);
-  for (const calque of [tr.cv, tr.tmp]) {
-    ctx.drawImage(calque,
-      (vue.x / T.W) * calque.width, (vue.y / T.L) * calque.height,
-      (vue.w / T.W) * calque.width, (vue.h / T.L) * calque.height,
-      vue.x, vue.y, vue.w, vue.h);
-  }
-  // ombres de platanes le long du terrain : le soleil est bas, elles
-  // s'étirent vers l'intérieur depuis les arbres plantés sur les côtés
-  const texOmbre = textureOmbrePlatane();
-  for (let y = 80; y < T.L; y += 430) {
-    const gauche = (Math.floor(y / 430) % 2) === 0;
-    ctx.save();
-    ctx.translate(gauche ? 58 : T.W - 58, y);
-    ctx.scale(gauche ? 1 : -1, 1);
-    ctx.rotate(0.16);
-    ctx.scale(1.08, 0.62);
-    ctx.drawImage(texOmbre, -OMBRE_R, -OMBRE_R);
-    ctx.restore();
-  }
-  // bordure et rond de lancer : tracés à la ficelle, pas à la peinture
-  ctx.strokeStyle = "rgba(66,50,26,0.3)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(5, 5, T.W - 8, T.L - 8);
-  ctx.beginPath();
-  ctx.arc(START.x + 1, START.y + 1, 23, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(242,236,220,0.8)"; // crème de la maquette
-  ctx.lineWidth = 2;
-  ctx.strokeRect(4, 4, T.W - 8, T.L - 8);
-  ctx.beginPath();
-  ctx.arc(START.x, START.y, 23, 0, Math.PI * 2);
-  ctx.stroke();
-  for (const b of list) {
-    if (b.dead) { // hors-jeu : grisée, translucide, posée dans la bande
-      ctx.save();
-      ctx.globalAlpha = 0.55;
-      const eo = b.r * 2.5;
-      ctx.drawImage(spriteOmbreBoule(), b.x + 1.6 - eo / 2, b.y + 3.2 - eo * 0.33, eo, eo * 0.66);
-      dessinerBoule(ctx, b.x, b.y, b.r, b.kind === "coch" ? "coch" : "#8f8c86");
-      ctx.restore();
-      continue;
-    }
-    // ombre portée : elle s'élargit, s'écarte et pâlit quand la boule
-    // quitte le sol ; en tir, on doit voir qu'elle vole
-    const lob = b._lob || 0;
-    const lift = lob * (b.tir ? 16 : 7); // hauteur apparente en vol
-    const eo = b.r * (2.5 + lift * 0.08);
-    ctx.globalAlpha = lift ? Math.max(0.3, 1 - lob * 0.6) : 1;
-    ctx.drawImage(spriteOmbreBoule(),
-      b.x + 1.6 + lift * 0.45 - eo / 2, b.y + 3.2 + lift * 0.7 - eo * 0.33, eo, eo * 0.66);
-    ctx.globalAlpha = 1;
-    // fine traînée derrière la boule tirée
-    if (b.tir && b._sillage && b._sillage.length > 1) {
-      ctx.save();
-      ctx.lineCap = "round"; ctx.lineWidth = 1.5;
-      for (let i = 1; i < b._sillage.length; i++) {
-        const p0 = b._sillage[i - 1], p1 = b._sillage[i];
-        ctx.strokeStyle = `rgba(255,255,255,${(0.35 * i) / b._sillage.length})`;
-        ctx.beginPath(); ctx.moveTo(p0.x, p0.y - p0.h); ctx.lineTo(p1.x, p1.y - p1.h); ctx.stroke();
-      }
-      ctx.restore();
-    }
-    // corps : la boule tirée grossit nettement en l'air
-    const by = b.y - lift;
-    dessinerBoule(ctx, b.x, by, b.r * (1 + lob * (b.tir ? 0.55 : 0.12)),
-      b.kind === "coch" ? "coch" : TEAM_COLORS[b.team]);
-    if (ivresse > 0) { // vision double : un fantôme décalé de chaque boule
-      ctx.globalAlpha = Math.min(0.35, 0.1 + ivresse * 0.045);
-      ctx.beginPath();
-      ctx.fillStyle = b.kind === "coch" ? "#e8b45a" : TEAM_COLORS[b.team];
-      ctx.arc(b.x + 3 + ivresse * 1.2, by - 1 - ivresse * 0.5, b.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  ctx.restore();
-  ctx.setTransform(D, 0, 0, D, 0, 0);
-
-  // lumière de fin d'après-midi sur l'ensemble de la scène
-  ctx.drawImage(voileLumiere(), 0, 0);
-
-  // Repère de visée : il PART DU CERCLE DE LANCER, comme au vrai boulodrome
-  // (maquette-terrain-long.html : 2 px de large, 64 px, pointillé 6/6). Court
-  // et discret, il s'estompe à mesure que le geste s'allonge : la direction
-  // se devine, jamais la distance.
-  if (aim && aim.trace && !aim.donnee) {   // en mode Donnée, le repère disparaît
-    const ax = START.x - fen.x, ay = START.y - fen.y;
-    const rad = (aim.angle * Math.PI) / 180;
-    const d0 = 26, len = 64; // il démarre au bord du cercle, pas en son centre
-    const alpha = 0.55 - 0.33 * Math.min(1, aim.progression || 0);
-    ctx.save();
-    ctx.strokeStyle = `rgba(107,87,58,${alpha.toFixed(3)})`; ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(ax + Math.sin(rad) * d0, ay - Math.cos(rad) * d0);
-    ctx.lineTo(ax + Math.sin(rad) * (d0 + len), ay - Math.cos(rad) * (d0 + len));
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // LA VISÉE À LA DONNÉE : la cible, son cercle de précision, et le fil qui
-  // la relie au doigt pendant le réglage. Vue du lanceur SEUL — rien de tout
-  // ceci n'existe dans l'état partagé, les autres ne voient que le lancer.
-  if (aim && aim.donnee) {
-    ctx.setTransform(D, 0, 0, D, 0, 0);
-    dessinerVisee(ctx, aim.donnee, aim.charte, (x, y) => ({ x: x - fen.x, y: y - fen.y, k: 1 }), 1, T.L / T.metres);
-  }
-
-  // Mini-carte du grand terrain (maquette-terrain-long.html : 46 x 336, en
-  // haut à droite). Elle montre TOUT le terrain et la zone du cochonnet,
-  // y compris pendant la visée où la caméra, elle, reste sur le cercle.
-  if (T.camera && cam) {
-    ctx.setTransform(D, 0, 0, D, 0, 0);
-    // cotes rapportées à la fenêtre : la carte tombe sur les 46 x 336 px de
-    // la maquette quelle que soit l'échelle d'affichage du canvas
-    const mw = Math.round(VIEW_W * (46 / 390)), mh = Math.round(VIEW_H * (336 / 636));
-    const mx = VIEW_W - mw - Math.round(VIEW_W * (8 / 390)), my = Math.round(VIEW_H * (14 / 636));
-    const sx = mw / T.W, sy = mh / T.L;
-    ctx.save();
-    // Plaquette de bois de la charte : sur le sable, le sable clair de la
-    // maquette ne se voyait pas — d'où le « rectangle blanc ». Le bois
-    // contraste, et les pastilles d'équipe s'y lisent comme sur le fronton.
-    ctx.fillStyle = "#a87d4b";
-    ctx.fillRect(mx, my, mw, mh);
-    ctx.strokeStyle = "#7a5a35"; ctx.lineWidth = 2;
-    ctx.strokeRect(mx - 1, my - 1, mw + 2, mh + 2);
-    // la zone où le cochonnet est valable, gravée en creux
-    const DEPy = departDe(T).y;
-    const zy0 = my + (DEPy - (T.cochMax || T.cochMin * 1.5)) * sy;
-    const zy1 = my + (DEPy - T.cochMin) * sy;
-    ctx.fillStyle = "rgba(74,47,22,0.22)";
-    ctx.fillRect(mx + 3, zy0, mw - 6, zy1 - zy0);
-    if (aim && !aim.donnee) { // direction du lancer (jamais la distance)
-      ctx.strokeStyle = "rgba(74,47,22,0.75)"; ctx.lineWidth = 2;
-      const rad = (aim.angle * Math.PI) / 180;
-      ctx.beginPath();
-      ctx.moveTo(mx + START.x * sx, my + START.y * sy);
-      ctx.lineTo(mx + (START.x + Math.sin(rad) * T.L * 0.08) * sx,
-                 my + (START.y - Math.cos(rad) * T.L * 0.08) * sy);
-      ctx.stroke();
-    }
-    // LA CIBLE DE LA DONNÉE, sur la carte : sur un terrain où la caméra suit
-    // la cible, c'est le seul endroit qui montre où elle est dans le terrain
-    // entier. Dessinée depuis la visée LOCALE, comme le reste — rien n'en
-    // part, et un spectateur n'a pas d'objet de visée du tout.
-    if (aim && aim.donnee && aim.donnee.cible) {
-      const D = charteDe(aim.charte).donnee;
-      const tx = mx + aim.donnee.cible.x * sx, ty = my + aim.donnee.cible.y * sy;
-      // La cible a SA forme et SA couleur : un anneau crème cerclé de bleu
-      // nuit. Le jaune pastis est au cochonnet seul — à quatre pixels de
-      // diamètre, deux pastilles jaunes ne se distinguaient pas (lot 4).
-      ctx.beginPath(); ctx.arc(tx, ty, 4.6, 0, Math.PI * 2);
-      ctx.fillStyle = D.anneau; ctx.fill();
-      ctx.strokeStyle = D.piquet; ctx.lineWidth = 1.8; ctx.stroke();
-      ctx.beginPath(); ctx.arc(tx, ty, 1.6, 0, Math.PI * 2);
-      ctx.fillStyle = D.piquet; ctx.fill();
-      // la ligne du cercle à la cible : la donnée se lit d'un coup d'œil
-      ctx.save();
-      ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = D.piquet;
-      ctx.beginPath();
-      ctx.moveTo(mx + START.x * sx, my + START.y * sy); ctx.lineTo(tx, ty);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // le cercle de lancer, pour savoir où l'on se tient
-    ctx.strokeStyle = "rgba(255,240,214,0.5)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(mx + START.x * sx, my + START.y * sy, 3, 0, Math.PI * 2); ctx.stroke();
-    // boules et cochonnet : liseré brun brûlé, lisibles sur le bois
-    for (const b of list) {
-      if (b.dead) continue;
-      const coch = b.kind === "coch";
-      ctx.beginPath();
-      ctx.arc(mx + b.x * sx, my + b.y * sy, coch ? 3.2 : 3.6, 0, Math.PI * 2);
-      ctx.fillStyle = coch ? "#f6c324" : TEAM_COLORS[b.team];
-      ctx.fill();
-      ctx.strokeStyle = "#4a2f16"; ctx.lineWidth = 1.2; ctx.stroke();
-    }
-    // Le cadre de vue : où regarde la caméra. Borné à la plaquette — il
-    // débordait dès que la caméra butait sur un bord.
-    const vx0 = Math.max(mx + 1, mx + (cam.x - VIEW_W / 2) * sx);
-    const vy0 = Math.max(my + 1, my + (cam.y - VIEW_H / 2) * sy);
-    const vx1 = Math.min(mx + mw - 1, mx + (cam.x + VIEW_W / 2) * sx);
-    const vy1 = Math.min(my + mh - 1, my + (cam.y + VIEW_H / 2) * sy);
-    ctx.strokeStyle = "#f2ecdc"; ctx.lineWidth = 2;
-    ctx.strokeRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
-    ctx.restore();
-  }
-  ctx.setTransform(D, 0, 0, D, 0, 0);
 }
 
 // ---------- Direction artistique (DESIGN.md) ----------------------
@@ -2631,11 +1800,9 @@ const ivresseStyle = n => n ? {
 // À la première partie sur l'appareil : trois étapes, un tap pour passer.
 // Revoyable depuis l'aide.
 
-// Le didacticiel suit le LANCER CHOISI : à la donnée on apprend à poser une
-// cible et à tenir sa main, à la fronde on apprend à tirer en arrière. Les
-// textes de la donnée sont ceux du prototype (maquette-lancer-donnee.html,
-// « La Donnée v2 »).
-function Didacticiel({ fermer, lancer }) {
+// On apprend à poser une cible et à tenir sa main. Les textes sont ceux du
+// prototype (maquette-lancer-donnee.html, « La Donnée v2 »).
+function Didacticiel({ fermer }) {
   const S = styles;
   const [etape, setEtape] = React.useState(0);
   const terrain = <rect x="20" y="10" width="80" height="120" rx="3" fill="#d8c49a" stroke={NUIT} strokeWidth="2" />;
@@ -2651,11 +1818,6 @@ function Didacticiel({ fermer, lancer }) {
       <path d={`M${x} ${y - 22}l9 5-9 5z`} fill={PASTIS} stroke={NUIT} strokeWidth="1.5" strokeLinejoin="round" />
     </g>
   );
-  const dessinFronde = i => {
-    if (i === 0) return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<circle cx="60" cy="96" r="16" fill="none" stroke={NUIT} strokeWidth="2" strokeDasharray="4 4" />{doigt(56, 90)}</svg>;
-    if (i === 1) return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<path d="M60 40v46" stroke="#6b573a" strokeWidth="2" strokeDasharray="3 5" strokeLinecap="round" /><path d="M60 62v52" stroke={NUIT} strokeWidth="3" strokeLinecap="round" /><path d="M52 106l8 10 8-10" fill="none" stroke={NUIT} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{doigt(56, 114)}</svg>;
-    return <svg width="120" height="140" viewBox="0 0 120 140" aria-hidden="true">{terrain}<circle cx="60" cy="44" r="9" fill="#2ba3d4" stroke={NUIT} strokeWidth="2" /><path d="M60 100V62M48 84l-4-8M72 84l4-8" stroke={NUIT} strokeWidth="2" strokeLinecap="round" opacity=".6" />{doigt(80, 118)}</svg>;
-  };
   const dessinDonnee = i => {
     // 1 — le doigt se pose, la cible apparaît juste au-dessus
     if (i === 0) return (
@@ -2686,21 +1848,12 @@ function Didacticiel({ fermer, lancer }) {
       </svg>
     );
   };
-  const ETAPES = {
-    donnee: [
-      ["POSE LE DOIGT SOUS L'ENDROIT VISÉ", "La cible apparaît juste au-dessus. Glisse pour l'ajuster."],
-      ["NE BOUGE PLUS", "Le cercle se resserre : c'est ta précision. Il devient jaune quand ta main est posée. Si tu bouges, il repart grand."],
-      ["LÈVE LE DOIGT POUR LANCER", "Pas de force à régler : la boule tombe dans le cercle, puis roule selon la hauteur choisie."],
-    ],
-    fronde: [
-      ["TOUCHE LE TERRAIN", "Pose le doigt sur le sable, là où tu veux."],
-      ["TIRE VERS L'ARRIÈRE", "La direction du geste donne la direction, sa longueur la force."],
-      ["RELÂCHE", "La boule part. C'est tout — à toi de jouer."],
-    ],
-  };
-  const donnee = lancer !== "fronde";
-  const etapes = donnee ? ETAPES.donnee : ETAPES.fronde;
-  const dessin = donnee ? dessinDonnee : dessinFronde;
+  const etapes = [
+    ["POSE LE DOIGT SOUS L'ENDROIT VISÉ", "La cible apparaît juste au-dessus. Glisse pour l'ajuster."],
+    ["NE BOUGE PLUS", "Le cercle se resserre : c'est ta précision. Il devient jaune quand ta main est posée. Si tu bouges, il repart grand."],
+    ["LÈVE LE DOIGT POUR LANCER", "Pas de force à régler : la boule tombe dans le cercle, puis roule selon la hauteur choisie."],
+  ];
+  const dessin = dessinDonnee;
   const suivant = () => { if (etape < 2) setEtape(etape + 1); else fermer(); };
   return (
     <div style={S.voile} onClick={suivant}>
@@ -2744,7 +1897,7 @@ function Compteur() {
 // Les nouveaux arrivent par un lien, sans rien connaître : tout ce qu'il
 // faut savoir tient sur une plaque, accessible de partout par le « ? ».
 
-function PanneauAide({ fermer, revoirGeste, lancer }) {
+function PanneauAide({ fermer, revoirGeste }) {
   const S = styles;
   const section = (titre, texte) => (
     <div key={titre}>
@@ -2769,22 +1922,14 @@ function PanneauAide({ fermer, revoirGeste, lancer }) {
            cochonnet — en l'air, elle passe par-dessus les autres. Tirer : elle vole
            jusqu'à son point de chute et frappe sec — c'est comme ça qu'on fait un
            carreau.`)}
-        {lancer !== "fronde"
-          ? section("Le geste",
-            `Pose le doigt un peu sous l'endroit où tu veux que la boule tombe : la cible
-             se pose juste au-dessus. Glisse pour l'ajuster, puis ne bouge plus — le cercle
-             se resserre, c'est ta précision. Lève le doigt : la boule part. Pas de force à
-             régler, c'est la hauteur du coup qui décide du roulé.`)
-          : section("Le geste",
-            `Touche le terrain et tire vers l'arrière : la flèche donne la direction,
-             la longueur du geste donne la force — elle ne s'affiche pas, ça se juge à
-             l'œil.`)}
+        {section("Le geste",
+          `Pose le doigt un peu sous l'endroit où tu veux que la boule tombe : la cible
+           se pose juste au-dessus. Glisse pour l'ajuster, puis ne bouge plus — le cercle
+           se resserre, c'est ta précision. Lève le doigt : la boule part. Pas de force à
+           régler, c'est la hauteur du coup qui décide du roulé.`)}
         {section("Boule morte",
           `Une boule qui touche une ligne — au fond comme sur les côtés — est morte :
            elle finit sa course hors du terrain et ne compte plus.`)}
-        {section("Les terrains",
-          `Classique : tout le terrain tient à l'écran. Long 10 m : la caméra suit
-           l'action et la mini-carte montre l'ensemble.`)}
         {section("Les bots",
           `L'hôte peut ajouter des joueurs artificiels — Fanny la débutante, le Pointeur
            correct, le Fada chirurgical — dans n'importe quelle équipe : on peut jouer
@@ -2812,9 +1957,6 @@ export default function Petanque() {
   const [code, setCode] = useState("");
   const [game, setGame] = useState(null);
   const [meId, setMeId] = useState(null);
-  const [angle, setAngle] = useState(0);
-  const [power, setPower] = useState(55);
-  const [mode, setMode] = useState("point"); // point | tir
   const [cigales, setCigales] = useState(false);
   const [ambiance, setAmbiance] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -2827,7 +1969,6 @@ export default function Petanque() {
   // les valeurs par défaut suffisent à lancer une partie sans jamais l'ouvrir.
   const [reglagesOuverts, setReglagesOuverts] = useState(false);
   const [galerie, setGalerie] = useState(false); // choix de la figure
-  const vueRef = useRef("dessus");
   const charteRef = useRef("actuelle");
   // La caméra de la vue joueur et l'avancement du geste. Purement locaux :
   // ils se déduisent de l'état déjà partagé et ne le touchent jamais.
@@ -2957,7 +2098,7 @@ export default function Petanque() {
   const camToursRef = useRef(0);
   const boucleCamera = () => {
     boucleCamRef.current = 0;
-    if (vueRef.current !== "joueur" || viseeRef.current.drag || camToursRef.current++ > 400) {
+    if (viseeRef.current.drag || camToursRef.current++ > 400) {
       retourRef.current = null; camToursRef.current = 0; return;
     }
     const enRetour = !!retourRef.current;
@@ -2967,13 +2108,13 @@ export default function Petanque() {
     else camToursRef.current = 0;
   };
   const animerCamera = () => {
-    if (!boucleCamRef.current && vueRef.current === "joueur" && !cameraPosee()) {
+    if (!boucleCamRef.current && !cameraPosee()) {
       camToursRef.current = 0;
       boucleCamRef.current = requestAnimationFrame(boucleCamera);
     }
   };
   const lancerRetourCamera = () => {
-    if (vueRef.current !== "joueur" || !camRef.current) return;
+    if (!camRef.current) return;
     const c = camRef.current, v = vitCamRef.current;
     retourRef.current = retourNeuf(
       { p: c.p.slice(), t: c.t.slice(), zoom: c.zoom || 1, secousse: c.secousse || 0 },
@@ -2990,7 +2131,6 @@ export default function Petanque() {
   // LE BRAS PART TOUT DE SUITE, avant même qu'on sache quelle boule part :
   // c'est la première chose faite au lâcher, et elle ne coûte rien.
   const lancerElan = (coup, mode) => {
-    if (vueRef.current !== "joueur") return;
     elanRef.current = {
       t0: performance.now(),
       a0: -0.9,                          // le bras est en arrière, concentré
@@ -3040,7 +2180,7 @@ export default function Petanque() {
   const pasElan = () => {
     boucleElanRef.current = 0;
     const e = elanRef.current, cv = canvasRef.current, g = gameRef.current;
-    if (!e || !cv || !g || vueRef.current !== "joueur") return;
+    if (!e || !cv || !g) return;
     if (!e.vu) { e.vu = 1; MESURE.jalon("élan"); }
     const k = Math.min(1, (performance.now() - e.t0) / (ELAN * 1000));
     const dt = dtCamera();
@@ -3069,23 +2209,18 @@ export default function Petanque() {
     if (k < 1 || e.demarrer) boucleElanRef.current = requestAnimationFrame(pasElan);
   };
   const gesteRenduRef = useRef({ debut: 0, mode: "point" });
-  // Les deux réglages du lot 2. Personnels, conservés entre les parties, et
-  // changeables EN COURS DE PARTIE : c'est tout l'intérêt de la comparaison.
-  // Ils ne touchent pas à l'état partagé — ce sont deux façons de dessiner
-  // le même état, pas deux états.
-  const [vue, setVue] = useState(() => {
-    // La vue de visée du prototype est la vue par défaut ; la vue du
-    // dessus reste disponible en réglage.
-    try { return localStorage.getItem("petanque.vue") === "dessus" ? "dessus" : "joueur"; } catch { return "joueur"; }
-  });
+  // La charte : réglage personnel, conservé entre les parties et
+  // changeable EN COURS DE PARTIE — c'est tout l'intérêt de la comparaison.
+  // Elle ne touche pas à l'état partagé : deux façons de dessiner le même
+  // état, pas deux états. La vue du dessus, elle, est partie au lot 7 :
+  // la vue de visée du prototype est la seule.
   const [charte, setCharte] = useState(() => {
     try { return localStorage.getItem("petanque.charte") === "ivoire" ? "ivoire" : "actuelle"; } catch { return "actuelle"; }
   });
-  const choisirVue = v => { setVue(v); try { localStorage.setItem("petanque.vue", v); } catch {} };
   const choisirCharte = c => { setCharte(c); try { localStorage.setItem("petanque.charte", c); } catch {} };
   const [options, setOptions] = useState(false);
   const CH = charteDe(charte);
-  vueRef.current = vue; charteRef.current = charte;
+  charteRef.current = charte;
   // Le compteur : bandeau replié en jeu, plaque complète en surimpression.
   // `plaque` vaut null, "score" (ouverture automatique 2 s en fin de mène)
   // ou "clic" (le joueur l'a ouverte, elle reste jusqu'à ce qu'il la ferme).
@@ -3109,13 +2244,6 @@ export default function Petanque() {
     try { if (!localStorage.getItem("petanque.tuto")) setTuto(true); } catch {}
   }, [screen, game?.phase]);
   const fermerTuto = () => { setTuto(false); try { localStorage.setItem("petanque.tuto", "1"); } catch {} };
-  // LE LANCER : à la donnée par défaut. La fronde reste disponible le temps
-  // de comparer en vraie partie. Réglage personnel, retenu sur l'appareil,
-  // qui n'écrit RIEN dans l'état partagé — rangé avec la vue et la charte.
-  const [lancer, setLancer] = useState(() => {
-    try { return localStorage.getItem("petanque.lancer") === "fronde" ? "fronde" : "donnee"; } catch { return "donnee"; }
-  });
-  const choisirLancer = v => { setLancer(v); try { localStorage.setItem("petanque.lancer", v); } catch {} };
   // LA LIGNE D'AIDE DU GESTE. Elle accompagne le didacticiel, et c'est
   // tout : posée en permanence, elle cache le joueur. Ensuite, à qui la
   // veut — réglage personnel, éteint par défaut.
@@ -3155,8 +2283,6 @@ export default function Petanque() {
     setRetour(texte);
     retourTimerRef.current = setTimeout(() => setRetour(""), 1500);
   };
-  const [geste, setGeste] = useState(null); // { angle, power, valide } pendant le glissé
-  const gesteRef = useRef(null);
   // Le cri du Sud : quand l'équipe qui tient le point change (premier
   // point de la mène compris), on le crie — pas sur le lancer qui termine
   // la mène, la pop-in prend le relais. Cri choisi par rotation.
@@ -3318,14 +2444,6 @@ export default function Petanque() {
   const ivresseNiveau = Math.min(6, (game && me && game.drinks && game.drinks[me.team]) || 0);
   const T = terrainDe(game);
 
-  // Réglages remis au hasard avant chaque coup : pas de repère d'un lancer à l'autre
-  const randomizeAim = useCallback(() => {
-    const amax = terrainDe(gameRef.current).angleMax;
-    setAngle(Math.round((Math.random() - 0.5) * 1.6 * amax));
-    setPower(25 + Math.round(Math.random() * 75));
-  }, []);
-
-  useEffect(() => { if (myTurn) randomizeAim(); }, [myTurn, randomizeAim]);
 
   useEffect(() => { meIdRef.current = meId; }, [meId]);
 
@@ -3346,16 +2464,6 @@ export default function Petanque() {
   }, []);
   const creerPartie = () => { const c = codeAleatoire(); setCode(c); join(c); };
 
-  // Traces dans le sable : terrain neuf au début de la partie, ratissé
-  // entre deux mènes (il en reste un souvenir).
-  const meneTracesRef = useRef(-1);
-  useEffect(() => {
-    if (!game || game.phase !== "playing" || !game.mene) { meneTracesRef.current = -1; return; }
-    if (gel) return; // on ratisse quand le tapis final a été vu
-    if (meneTracesRef.current === -1) reinitialiserTraces();
-    else if (meneTracesRef.current !== game.mene.num) estomperTraces(0.3);
-    meneTracesRef.current = game.mene.num;
-  }, [game?.phase, game?.mene?.num, gel]);
 
   useEffect(() => { reglerIvresseCigales(ivresseNiveau); }, [ivresseNiveau]);
 
@@ -3438,7 +2546,6 @@ export default function Petanque() {
     const marquer = !revoir; // un « Revoir » ne recreuse pas le terrain
     let pas = 0, temps = 0, accu = 0, rendu = false, retourImages = 0, premiereImage = 0;
     const finir = () => {
-      if (marquer) fusionnerTraces();
       poserAnimating(false); setNotice("");
       if (marquer) {
         // Même physique, mêmes boules : le résultat se devine déjà. On le
@@ -3480,8 +2587,7 @@ export default function Petanque() {
           if (!moving) { accu = 0; break; }
         }
         if (pas && !premiereImage) { premiereImage = 1; MESURE.jalon("vol"); }
-        marquerTraces(bodies, Tg, marquer);
-        if (vueRef.current === "joueur") {
+        {
           const lanceurId = g.replay?.thrown?.pid;
           const lui = g.players.find(p => p.id === lanceurId) || g.players.find(p => p.id === nextToPlay(g));
           majEffets(effetsRef.current, dtR);
@@ -3497,8 +2603,6 @@ export default function Petanque() {
             mode: gr.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lui && lui.fig ? { ...lui.fig, team: lui.team } : null },
           });
-        } else {
-          drawField(ctx, g, bodies, null, ivresse, Tg);
         }
         MESURE.image(retourRef.current ? "retour" : "vol");
         if (moving && pas < 1200) { requestAnimationFrame(loop); return; }
@@ -3607,7 +2711,7 @@ export default function Petanque() {
         ? pauseDepuisRef.current - tourDepuisRef.current
         : Date.now() - tourDepuisRef.current)
     : 0;
-  const tempsLancer = lancer === "donnee" ? TEMPS_LANCER_DONNEE : TEMPS_LANCER;
+  const tempsLancer = TEMPS_LANCER_DONNEE;
   const resteTemps = Math.max(0, tempsLancer - Math.floor(ecouleMs / 1000));
 
   // Timer dépassé : le joueur lance au hasard tout seul ; si son appareil
@@ -3616,33 +2720,27 @@ export default function Petanque() {
     if (!game || game.phase !== "playing" || animating || gel || tourneeEnAttente || enPause || !turnId) return;
     const marque = turnId + ":" + (game.rev || 0);
     if (autoLancerRef.current === marque) return;
-    const amax = terrainDe(game).angleMax;
-    const hasardA = Math.round((Math.random() - 0.5) * 1.9 * amax);
-    const hasardP = 25 + Math.round(Math.random() * 75);
     const lui = game.players.find(p => p.id === turnId);
     if (lui?.bot) return; // un bot ne se fait pas doubler par le chronomètre
     if (myTurn && ecouleMs > tempsLancer * 1000) {
       autoLancerRef.current = marque;
-      // À la donnée, une cible posée est une intention : la boule part
-      // AVEC LA VISÉE DE CET INSTANT — la cible du moment, et la
-      // concentration du moment (doigt posé et immobile : la valeur de s
-      // à cet instant ; doigt levé ou en mouvement : 1,7). Sans cible
-      // posée, rien ne change : on lance au hasard, comme avant.
-      const donnee = lancerDuChrono(lancer, viseeRef.current, coupDuTour());
-      if (donnee) {
-        // une cible posée est une intention : on le dit autrement
-        direChrono("Temps écoulé : la boule part avec ta visée");
-        throwBoule(meId, angle, power, mode, true, donnee);
-      } else {
-        direChrono("Temps écoulé — la boule part toute seule !");
-        throwBoule(meId, hasardA, hasardP, "point", true);
-      }
+      // Une cible posée est une intention : la boule part AVEC LA VISÉE DE
+      // CET INSTANT — la cible du moment, et la concentration du moment
+      // (doigt posé et immobile : la valeur de s à cet instant ; doigt
+      // levé ou en mouvement : 1,7). Sans cible posée, elle part quand
+      // même, vers la zone de chute du coup, main libre.
+      const V = viseeRef.current;
+      const donnee = lancerDuChrono(V, coupDuTour(), zoneDeChute(T, game.mene, coupDuTour()));
+      direChrono(V.cible ? "Temps écoulé : la boule part avec ta visée"
+                         : "Temps écoulé — la boule part toute seule !");
+      throwBoule(meId, true, donnee);
     } else if (!myTurn && ecouleMs > (tempsLancer + 4) * 1000) {
       autoLancerRef.current = marque;
       direChrono(`Temps écoulé pour ${lui?.name ?? "…"} — lancer automatique !`);
       // Cet appareil-ci ne connaît pas la visée de l'absent — elle n'a
-      // jamais quitté le sien. Il lance au hasard, comme avant.
-      throwBoule(turnId, hasardA, hasardP, "point", true);
+      // jamais quitté le sien. Il lance sur la zone de chute, main libre.
+      const Ta = terrainDe(game);
+      throwBoule(turnId, true, lancerDuChrono(null, coupDuTour(), zoneDeChute(Ta, game.mene, coupDuTour())));
     }
   });
 
@@ -3666,7 +2764,7 @@ export default function Petanque() {
       // Il essaie ses lancers dans sa tête, puis lance à la donnée — quel
       // que soit le réglage de l'appareil qui l'héberge.
       const coup = coupDuBot(g, terrainDe(g), lui);
-      throwBoule(turnId, angle, power, mode, false, coup);
+      throwBoule(turnId, false, coup);
     }, 1200);
   });
 
@@ -3681,10 +2779,9 @@ export default function Petanque() {
       const g = gameRef.current;
       const id = g && g.phase === "playing" ? nextToPlay(g) : null;
       if (!id) return "personne ne doit jouer";
-      const amax = terrainDe(g).angleMax;
-      const hasardA = Math.round((Math.random() - 0.5) * 1.9 * amax);
-      const hasardP = 25 + Math.round(Math.random() * 75);
-      throwBoule(id, hasardA, hasardP, "point", true);
+      const Tb = terrainDe(g);
+      const c = g.mene && !g.mene.cochonnet ? "coch" : "demi";
+      throwBoule(id, true, lancerDuChrono(null, c, zoneDeChute(Tb, g.mene, c)));
       return id;
     };
     // ce que CET appareil tient pour vrai : le banc compare les écrans
@@ -3731,16 +2828,10 @@ export default function Petanque() {
     const cv = canvasRef.current;
     if (!cv || !game || game.phase === "lobby" || animatingRef.current) return;
     MESURE.debut();
-    // `aim` couvre toute la phase de visée : c'est lui qui ancre la caméra sur
-    // le cercle de lancer, et le repère de direction part de ce cercle pendant
-    // toute la visée, aux deux modes de lancer (maquette-terrain-long.html).
-    const base = geste ? { angle: geste.angle, progression: (geste.power - 25) / 75, trace: true }
-      : peutLancer ? { angle, progression: 0, trace: true }
-      : null;
-    // La visée à la donnée vient s'y ajouter : cible, cercle, doigt. Tout est
-    // calculé ici, à l'affichage, et n'existe que sur cet appareil.
-    let visee = base;
-    if (lancer === "donnee" && peutLancer) {
+    // LA VISÉE À LA DONNÉE : cible, cercle, doigt. Tout est calculé ici, à
+    // l'affichage, et n'existe que sur cet appareil.
+    let visee = null;
+    if (peutLancer) {
       const V = viseeRef.current;
       const DEP = departDe(T);
       let d = null;
@@ -3753,13 +2844,11 @@ export default function Petanque() {
       } else {
         d = { cible: null };
       }
-      // la caméra du grand terrain : figée pendant le geste, recentrée dès
-      // que le doigt se lève
-      visee = { ...(base || { angle: 0, progression: 0 }), trace: false, donnee: d,
-                foc: V.drag ? V.foc : focDeVisee() };
+      // la caméra : figée pendant le geste, recentrée dès que le doigt se lève
+      visee = { donnee: d, foc: V.drag ? V.foc : focDeVisee() };
     }
     const ctx2 = cv.getContext("2d");
-    if (vue === "joueur") {
+    {
       const lanceur = turnPlayer && turnPlayer.fig
         ? { ...turnPlayer.fig, team: turnPlayer.team } : null;
       const corpsVus = gel ? gel.bodies : makeBodies(game);
@@ -3767,27 +2856,24 @@ export default function Petanque() {
       // caméra garde sa place, se tourne vers la cible et la focale zoome —
       // exactement comme le prototype.
       const V = viseeRef.current;
-      const concentre = lancer === "donnee" && V.drag && V.cible && V.ht > CONCENTRE_MIN;
+      const concentre = V.drag && V.cible && V.ht > CONCENTRE_MIN;
       const dt = dtCamera();
       majEffets(effetsRef.current, dt);
       avancerCamera(T, corpsVus, concentre ? V.cible : null, dt);
       MESURE.camera(camRef.current, retourRef.current ? "retour" : "visée");
-      const coupVu = lancer === "donnee" ? coupDuTour() : mode;
       dessinerVueJoueur(ctx2, game, corpsVus, visee, T, {
         largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte,
         couleurs: TEAM_COLORS, figures: { lanceur }, cam: camRef.current,
         traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
-        mode: coupVu === "tir" ? "tir" : "point",
+        mode: coupDuTour() === "tir" ? "tir" : "point",
         heading: V.cible ? Math.atan2((V.cible.x - departDe(T).x), (departDe(T).y - V.cible.y)) : 0,
         tientLaBoule: true,
       });
-    } else {
-      drawField(ctx2, game, gel ? gel.bodies : null, visee && { ...visee, charte }, ivresseNiveau, T);
     }
   };
   useEffect(() => { dessinerRef.current(); },
-    [game, angle, myTurn, animating, screen, ivresseNiveau, T, decorPret, gel, geste,
-     largeurVue, peutLancer, vue, charte, lancer, coup, viseeRev]);
+    [game, myTurn, animating, screen, ivresseNiveau, T, decorPret, gel,
+     largeurVue, peutLancer, charte, coup, viseeRev]);
 
   // Fin de mène : la plaque complète s'ouvre deux secondes, le jeton grimpe
   // jusqu'à son nouveau cran, puis elle se referme. Même composant que le
@@ -4009,10 +3095,10 @@ export default function Petanque() {
 
   // --- lancer -----------------------------------------------------
   // pid : le joueur qui lance (soi-même, ou le retardataire du timer)
-  // `donnee` : { coup, cible, s } quand le lancer vient du geste à la donnée.
-  // Absent, tout le chemin de la fronde est strictement celui d'avant.
-  async function throwBoule(pid = meId, angleV = angle, powerV = power, modeV = mode, auto = false, donnee = null) {
-    if (animating) return;
+  // `donnee` : { coup, cible, s } — le seul lancer depuis le lot 7. Il vient
+  // du geste, du chronomètre (`lancerDuChrono`) ou du bot (`coupDuBot`).
+  async function throwBoule(pid = meId, auto = false, donnee = null) {
+    if (animating || !donnee) return;
     if (pid === meId && !myTurn && !me?.bot) return;
     // L'INSTANT DU LÂCHER. Tout se date à partir de là : l'élan du bras,
     // le top départ annoncé aux autres appareils, et le compteur `?mesure`.
@@ -4040,31 +3126,19 @@ export default function Petanque() {
     if (!lanceur) { arreterElan(); poserAnimating(false); return; }
     setNotice("");
     // LE BRAS D'ABORD : il part avant tout le reste, et ne dépend de rien.
-    lancerElan(donnee ? donnee.coup : modeV === "tir" ? "tir" : "demi",
-               modeV === "tir" || (donnee && donnee.coup === "tir") ? "tir" : "point");
+    lancerElan(donnee.coup, donnee.coup === "tir" ? "tir" : "point");
     MESURE.jalon("élan lancé");
     const Ts = terrainDe(latest);
     // L'ivresse ne touche plus au geste (décision des joueurs : le flou
     // suffit) ; seule l'imprécision naturelle du lancer demeure, et elle
     // grandit avec la force.
     const ivresse = Math.min(6, (latest.drinks && latest.drinks[lanceur.team]) || 0);
-    let genre, thrown;
-    if (donnee) {
-      // LE POINT DE CHUTE est tiré ICI, une seule fois, sur l'appareil du
-      // lanceur — exactement comme le bruit angulaire de la fronde. Ensuite
-      // tout est déterministe : les autres appareils rejouent le corps reçu,
-      // sans rien savoir ni de la cible ni de la concentration.
-      genre = !latest.mene.cochonnet ? "coch" : donnee.coup;
-      thrown = lancerDonnee(Ts, genre, donnee.cible, donnee.s,
-                            genre === "coch" ? { pid } : { team: lanceur.team, pid });
-    } else {
-      const echelle = Ts.angleMax / 25; // le bruit angulaire suit l'ouverture du terrain
-      const noise = (Math.random() - 0.5) * 3 * (powerV / 100) * echelle;
-      const puissance = Math.min(100, Math.max(25, powerV));
-      const rad = ((angleV + noise) * Math.PI) / 180;
-      genre = !latest.mene.cochonnet ? "coch" : modeV === "tir" ? "tir" : "point";
-      thrown = corpsLance(Ts, genre, puissance, rad, genre === "coch" ? { pid } : { team: lanceur.team, pid });
-    }
+    // LE POINT DE CHUTE est tiré ICI, une seule fois, sur l'appareil du
+    // lanceur. Ensuite tout est déterministe : les autres appareils rejouent
+    // le corps reçu, sans rien savoir ni de la cible ni de la concentration.
+    const genre = !latest.mene.cochonnet ? "coch" : donnee.coup;
+    const thrown = lancerDonnee(Ts, genre, donnee.cible, donnee.s,
+                                genre === "coch" ? { pid } : { team: lanceur.team, pid });
     // LA CAMÉRA PREND LE RELAIS : elle sait maintenant quelle boule part,
     // donc où elle doit se trouver quand celle-ci quittera la main.
     armerCameraElan(thrown, Ts);
@@ -4181,10 +3255,7 @@ export default function Petanque() {
         if (pas && !premiereImage) { premiereImage = 1; MESURE.jalon("vol"); }
         MESURE.part("physique", tp);
         tp = MESURE.debutPart();
-        marquerTraces(bodies, Ts);
-        MESURE.part("traces", tp);
-        tp = MESURE.debutPart();
-        if (ctx && vueRef.current === "joueur") {
+        if (ctx) {
           majEffets(effetsRef.current, dtL);
           avancerCamera(Ts, bodies, null, dtL);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
@@ -4196,8 +3267,6 @@ export default function Petanque() {
             mode: gesteRenduRef.current.mode, alpha: -0.9 * (av < 1 ? 1 - av : 0),
             figures: { lanceur: lanceur.fig ? { ...lanceur.fig, team: lanceur.team } : null },
           });
-        } else if (ctx) {
-          drawField(ctx, st, bodies, null, ivresse, Ts);
         }
         MESURE.part("dessin", tp);
         MESURE.image(retourRef.current ? "retour" : "vol");
@@ -4208,11 +3277,8 @@ export default function Petanque() {
         // part tout de suite : on ne retarde pas la partie d'une seconde.
         if (!rendu) {
           rendu = true; retourImages = 0;
-          let tf = MESURE.debutPart();
-          fusionnerTraces();
-          MESURE.part("fusion", tf);
           if (!retourRef.current && !cameraPosee()) lancerRetourCamera();
-          tf = MESURE.debutPart();
+          let tf = MESURE.debutPart();
           commit(st, bodies, thrown, replayMeta, pid, auto, vol);
           MESURE.part("commit", tf);
         }
@@ -4356,7 +3422,6 @@ export default function Petanque() {
     const dCoch = wasCochThrow ? Math.hypot(coch.x - DEP.x, coch.y - DEP.y) : 0;
     if (wasCochThrow && (dCoch < Ts.cochMin || (Ts.cochMax && dCoch > Ts.cochMax))) {
       poserAnimating(false);
-      randomizeAim();
       MESURE.jalon("main rendue");
       botRef.current = ""; // un bot doit pouvoir le relancer
       const encore = structuredClone(st); encore.enCours = false;
@@ -4438,7 +3503,6 @@ export default function Petanque() {
     if (finMene) figer(bodies, st.rev, true, true); // on laisse voir le tapis final
     setGame(st);
     poserAnimating(false);
-    randomizeAim();
     MESURE.jalon("main rendue");
     vol.vus = etrangersRef.current;
     publierLancer(vol, st);
@@ -4476,10 +3540,6 @@ export default function Petanque() {
   };
 
   // --- le geste sur le terrain --------------------------------------
-  // Fronde : on touche le terrain, on tire vers l'arrière, on relâche.
-  // L'angle du glissé donne la direction, sa longueur la force. Le geste
-  // ne produit qu'un couple (angle, force) remis à throwBoule — la chaîne
-  // déterministe qui suit n'a pas bougé.
   const posCanvas = e => {
     // L'image est ajustée et centrée dans la boîte (object-fit: contain) :
     // on retrouve son échelle et ses décalages
@@ -4502,9 +3562,8 @@ export default function Petanque() {
 
   const coupDuTour = () => (cochToThrow ? "coch" : coup);
 
-  // La caméra de visée du grand terrain : elle se cale sur la cible, ou sur
-  // le cochonnet tant qu'aucune cible n'est posée. Le terrain classique ne
-  // zoome pas (fenetreDessus rend la fenêtre fixe quand T.camera est faux).
+  // La caméra de visée : elle se cale sur la cible, ou sur le cochonnet
+  // tant qu'aucune cible n'est posée.
   const focDeVisee = () => {
     if (!T.camera) return null;
     const V = viseeRef.current;
@@ -4515,33 +3574,23 @@ export default function Petanque() {
     return zoneDeChute(T, game?.mene, coupDuTour());
   };
 
-  // Doigt → terrain. Toujours dans la vue de visée AU REPOS, même quand la
-  // caméra zoome : sinon la cible se déplacerait sous le doigt dès que la
-  // caméra avance. En vue du dessus, `foc` est la caméra FIGÉE au moment où
-  // le doigt s'est posé — même raison.
-  const terrainDuDoigt = (p, foc) => {
-    if (vueRef.current === "joueur") {
-      // la vue de visée AU REPOS : la caméra peut zoomer, la cible ne doit
-      // pas glisser sous le doigt pour autant
-      const v = vueDe(T, largeurVue, VIEW_H, cameraRepos());
-      return deprojeter(v, T, p.x, p.y);
-    }
-    return terrainDepuisCanvas(T, foc, p);
+  // Doigt → terrain, dans la vue de visée AU REPOS, même quand la caméra
+  // zoome : sinon la cible se déplacerait sous le doigt dès que la caméra
+  // avance.
+  const terrainDuDoigt = p => {
+    const v = vueDe(T, largeurVue, VIEW_H, cameraRepos());
+    return deprojeter(v, T, p.x, p.y);
   };
   // L'inverse, pour retrouver où la cible s'affiche et garder son écart avec
   // le doigt quand un nouveau toucher vient l'ajuster.
-  const ecranDeCible = (cible, foc) => {
-    if (vueRef.current === "joueur") {
-      const v = vueDe(T, largeurVue, VIEW_H, cameraRepos());
-      return projeter(v, T, cible.x, cible.y);
-    }
-    const fen = fenetreDessus(T, foc);
-    return { x: cible.x - fen.x, y: cible.y - fen.y };
+  const ecranDeCible = cible => {
+    const v = vueDe(T, largeurVue, VIEW_H, cameraRepos());
+    return projeter(v, T, cible.x, cible.y);
   };
 
   const viser = p => {
     const V = viseeRef.current;
-    const q = terrainDuDoigt({ x: p.x + V.off.x, y: p.y + V.off.y }, V.foc);
+    const q = terrainDuDoigt({ x: p.x + V.off.x, y: p.y + V.off.y });
     if (!q) return;
     const DEP = departDe(T);
     const pm = pxParMetre(T);
@@ -4597,12 +3646,12 @@ export default function Petanque() {
     clearTimeout(chronoTimerRef.current);
     clearTimeout(retourTimerRef.current);
   }, []);
-  // Changer de vue, de terrain ou de tour remet la visée à zéro : la cible
-  // d'un rendu n'a pas de sens dans l'autre, et surtout pas d'un tour à l'autre.
+  // Changer de terrain ou de tour remet la visée à zéro : une cible n'a pas
+  // de sens d'un tour à l'autre.
   useEffect(() => {
     viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
     majVisee();
-  }, [vue, T, turnId, game?.mene?.num]);
+  }, [T, turnId, game?.mene?.num]);
   // Le sable se ratisse entre deux mènes.
   useEffect(() => { tracesRef.current = []; effetsRef.current = effetsNeufs(); }, [game?.mene?.num]);
 
@@ -4611,7 +3660,7 @@ export default function Petanque() {
     V.drag = true; V.doigt = p; V.ancre = p; V.ht = 0; V.t = performance.now();
     V.foc = focDeVisee();                       // la caméra se fige ici
     const haut = CIBLE_AU_DESSUS / (p.k || 1);
-    const t = V.cible ? ecranDeCible(V.cible, V.foc) : null;
+    const t = V.cible ? ecranDeCible(V.cible) : null;
     // Une cible déjà posée s'ajuste en RELATIF : elle garde son écart avec le
     // doigt au lieu de sauter dessous. Mais si elle est sortie de l'écran —
     // après un changement de coup, qui recale la caméra ailleurs — on repart
@@ -4646,7 +3695,7 @@ export default function Petanque() {
       direRetour(s < 0.75 ? "Main posée" : ht < 1.3 ? "Trop pressé" : "La main tremblait");
       const cible = { ...V.cible };
       V.ht = 0;
-      throwBoule(meId, angle, power, mode, false, { coup: coupDuTour(), cible, s });
+      throwBoule(meId, false, { coup: coupDuTour(), cible, s });
     } else {
       V.ht = 0;   // un simple tap pose la cible, et rien ne part
       animerCamera();   // la caméra, elle, a encore du chemin à faire
@@ -4656,44 +3705,19 @@ export default function Petanque() {
 
   const surPointerDown = e => {
     if (!peutLancer) return;
-    const p = posCanvas(e);
-    if (lancer === "donnee") return donneeDown(e, p);
-    gesteRef.current = { x0: p.x, y0: p.y, dernier: null };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-    setGeste({ angle: 0, power: 25, valide: false });
-    e.preventDefault();
+    donneeDown(e, posCanvas(e));
   };
 
-  const surPointerMove = e => {
-    if (lancer === "donnee") return donneeMove(posCanvas(e));
-    const g0 = gesteRef.current;
-    if (!g0) return;
-    const p = posCanvas(e);
-    const g = gesteFronde(T, g0.x0, g0.y0, p.x, p.y);
-    g0.dernier = g;
-    setGeste(g);
-  };
+  const surPointerMove = e => donneeMove(posCanvas(e));
 
-  const surPointerUp = () => {
-    if (lancer === "donnee") return donneeUp();
-    const g0 = gesteRef.current;
-    if (!g0) return;
-    gesteRef.current = null;
-    setGeste(null);
-    const g = g0.dernier;
-    if (g && g.valide) throwBoule(meId, g.angle, g.power, mode);
-  };
+  const surPointerUp = () => donneeUp();
 
   const surPointerCancel = () => {
-    if (lancer === "donnee") {
-      const V = viseeRef.current;
-      V.drag = false; V.doigt = null; V.ht = 0;
-      cancelAnimationFrame(boucleRef.current); boucleRef.current = 0;
-      animerCamera();
-      majVisee();
-      return;
-    }
-    gesteRef.current = null; setGeste(null);
+    const V = viseeRef.current;
+    V.drag = false; V.doigt = null; V.ht = 0;
+    cancelAnimationFrame(boucleRef.current); boucleRef.current = 0;
+    animerCamera();
+    majVisee();
   };
 
   // --- rendu ------------------------------------------------------
@@ -4770,7 +3794,7 @@ export default function Petanque() {
     return (
       <div style={S.page}>
         <style>{CSS_BASE}</style>
-        {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} />}
+        {aide && <PanneauAide fermer={() => setAide(false)} />}
         <div style={S.enseigne}>
           <h1 style={S.titre}>PÉTANQUE&nbsp;!</h1>
           <div style={S.accroche}>JUSQU'À 9 JOUEURS</div>
@@ -4815,7 +3839,7 @@ export default function Petanque() {
     return (
       <div style={S.page}>
         <style>{CSS_BASE}</style>
-        {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} />}
+        {aide && <PanneauAide fermer={() => setAide(false)} />}
         <div style={S.enseigne}>
           <h1 style={S.titrePetit}>PARTIE {code}</h1>
           <div style={S.accroche}>{game.players.length}/9 JOUEURS · CHACUN CHOISIT SON ÉQUIPE</div>
@@ -5168,7 +4192,7 @@ export default function Petanque() {
           rangée de boutons, et le bas de l'image appartient au joueur. Elle
           accompagne le didacticiel ; passé lui, elle attend qu'on la
           demande dans les options. */}
-      {lancer === "donnee" && peutLancer && !retour && (tuto || ligneAide) && (
+      {peutLancer && !retour && (tuto || ligneAide) && (
         <div style={S.aideGeste}>{aideDuGeste()}</div>
       )}
       {cri && <div style={S.criPlaque}><span style={S.criTexte}>{cri}</span></div>}
@@ -5192,22 +4216,12 @@ export default function Petanque() {
     <div style={{ ...S.pageGame, background: CH.fond }}>
       <style>{CSS_BASE}{CSS_IVRESSE}</style>
       <Compteur />
-      {aide && <PanneauAide fermer={() => setAide(false)} lancer={lancer} revoirGeste={() => { setAide(false); setTuto(true); }} />}
-      {tuto && !aide && <Didacticiel fermer={fermerTuto} lancer={lancer} />}
+      {aide && <PanneauAide fermer={() => setAide(false)} revoirGeste={() => { setAide(false); setTuto(true); }} />}
+      {tuto && !aide && <Didacticiel fermer={fermerTuto} />}
       {options && (
         <div style={S.voile} onClick={e => e.target === e.currentTarget && setOptions(false)}>
           <div style={{ ...S.plaquePopin, alignItems: "stretch", textAlign: "left", gap: 10 }}>
             <div style={{ ...S.popinTitre, textAlign: "center" }}>OPTIONS</div>
-            <label style={S.etiquette}>LANCER</label>
-            <div style={S.rangee}>
-              <button className={lancer === "donnee" ? "bp" : "bs"} style={S.segment} onClick={() => choisirLancer("donnee")}>DONNÉE</button>
-              <button className={lancer === "fronde" ? "bp" : "bs"} style={S.segment} onClick={() => choisirLancer("fronde")}>FRONDE</button>
-            </div>
-            <label style={S.etiquette}>VUE DU TERRAIN</label>
-            <div style={S.rangee}>
-              <button className={vue === "dessus" ? "bp" : "bs"} style={S.segment} onClick={() => choisirVue("dessus")}>DE DESSUS</button>
-              <button className={vue === "joueur" ? "bp" : "bs"} style={S.segment} onClick={() => choisirVue("joueur")}>JOUEUR</button>
-            </div>
             <label style={S.etiquette}>CHARTE</label>
             <div style={S.rangee}>
               {ORDRE_CHARTES.map(c => (
@@ -5220,7 +4234,7 @@ export default function Petanque() {
               <button className={ligneAide ? "bp" : "bs"} style={S.segment} onClick={() => choisirLigneAide(true)}>AFFICHÉE</button>
               <button className={!ligneAide ? "bp" : "bs"} style={S.segment} onClick={() => choisirLigneAide(false)}>MASQUÉE</button>
             </div>
-            <p style={S.note}>Les quatre réglages sont personnels et se changent en pleine partie : c'est fait pour comparer. La ligne d'aide rappelle le geste en haut du terrain ; elle accompagne le didacticiel, puis se tait.</p>
+            <p style={S.note}>Les deux réglages sont personnels et se changent en pleine partie : c'est fait pour comparer. La ligne d'aide rappelle le geste en haut du terrain ; elle accompagne le didacticiel, puis se tait.</p>
             <button className="bp" style={{ minHeight: 44 }} onClick={() => setOptions(false)}>FERMER</button>
           </div>
         </div>
@@ -5292,28 +4306,19 @@ export default function Petanque() {
           </div>
           <div style={{ ...S.commandes, background: CH.rangee, height: 44 }}>
             {/* Rangée de 44 px, boutons de 38 px visuels (maquette-jeu.html) ;
-                la zone de tap reste à 46 px par un débord invisible. À la
-                donnée, quatre coups à la place de POINTER/TIRER ; pendant la
-                phase du cochonnet, la place du bouton devient une plaque. */}
+                la zone de tap reste à 46 px par un débord invisible. Les
+                quatre coups de la donnée ; pendant la phase du cochonnet, la
+                place des boutons devient une plaque. */}
             <div style={{ ...S.rangee, gap: 6 }}>
               {cochToThrow ? (
-                lancer === "donnee" ? (
-                  <div style={S.plaquePose}>Pose le cochonnet</div>
-                ) : (
-                  <button className="bp bj" disabled={!peutLancer} style={S.boutonJeu} onClick={() => throwBoule()}>LANCER LE COCHONNET</button>
-                )
-              ) : lancer === "donnee" ? (
+                <div style={S.plaquePose}>Pose le cochonnet</div>
+              ) : (
                 ORDRE_COUPS.map(c => (
                   <button key={c} className={(coup === c ? "bp" : "bs") + " bj"} disabled={!peutLancer}
                           style={S.boutonCoup} onClick={() => setCoup(c)}>
                     {COUPS_DONNEE[c].court.toUpperCase()}
                   </button>
                 ))
-              ) : (
-                <>
-                  <button className={(mode === "point" ? "bp" : "bs") + " bj"} disabled={!peutLancer} style={S.boutonJeu} onClick={() => setMode("point")}>POINTER</button>
-                  <button className={(mode === "tir" ? "bp" : "bs") + " bj"} disabled={!peutLancer} style={S.boutonJeu} onClick={() => setMode("tir")}>TIRER</button>
-                </>
               )}
               <button className="bs bj" style={S.boutonOptions} aria-label="Options" title="Options" onClick={() => setOptions(true)}><Ico nom="engrenage" taille={19} /></button>
             </div>

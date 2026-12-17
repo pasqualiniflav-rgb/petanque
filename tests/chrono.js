@@ -3,9 +3,10 @@
 // en pleine partie rendait vingt secondes au joueur en train de viser.
 // Depuis le lancer à la donnée, ce banc vérifie aussi ce que le chronomètre
 // lance quand le temps est écoulé : la visée de l'instant si une cible est
-// posée, le hasard d'avant sinon.
+// posée ; sinon — depuis le retrait de la fronde au lot 7 — la zone de
+// chute du coup, main libre.
 import { cleDuTour, nextToPlay, lancerDuChrono, etatVisee, concentration,
-         lancerDonnee, dispersion, pxParMetre, TERRAINS, departDe } from "../App.jsx";
+         lancerDonnee, dispersion, pxParMetre, TERRAINS, departDe, zoneDeChute } from "../App.jsx";
 
 let ko = 0;
 const ok = (b, m) => { console.log((b ? "  ✓ " : "  ✗ ") + m); if (!b) ko++; };
@@ -86,20 +87,25 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   const T = TERRAINS.place;
   const cible = { x: TERRAINS.place.W / 2 + 60, y: departDe(TERRAINS.place).y - 7.5 * 275 };
 
-  // 1. Sans cible posée, rien ne change : on rend null, l'appelant lance
-  //    au hasard exactement comme avant.
-  ok(lancerDuChrono("donnee", { cible: null, drag: false, ht: 0 }, "demi") === null,
-     "sans cible posée : aucun lancer à la donnée, on garde le hasard d'avant");
-  ok(lancerDuChrono("donnee", null, "demi") === null,
-     "sans visée du tout : idem");
-  ok(lancerDuChrono("fronde", { cible, drag: true, ht: 2 }, "demi") === null,
-     "réglage Fronde : le chronomètre garde le hasard, même avec une cible posée");
+  // 1. Sans cible posée, la boule part quand même : vers la cible par
+  //    défaut (la zone de chute du coup), main libre — s = 1,7, la plus
+  //    grosse dispersion du jeu. C'est ce qui remplace, au lot 7, le
+  //    couple (angle, force) tiré au hasard de la fronde.
+  const mene = { cochonnet: { x: T.W / 2, y: departDe(T).y - 7 * 275 }, boules: [] };
+  const defaut = zoneDeChute(T, mene, "demi");
+  for (const V of [{ cible: null, drag: false, ht: 0 }, null]) {
+    const c = lancerDuChrono(V, "demi", defaut);
+    ok(c && c.cible.x === defaut.x && c.cible.y === defaut.y && c.s === 1.7 && c.coup === "demi",
+       `sans cible posée (${V ? "doigt levé" : "aucune visée"}) : la boule part sur la zone de chute, main libre`);
+  }
+  ok(lancerDuChrono(null, "demi", null) === null,
+     "sans cible ET sans cible par défaut : rien ne part");
 
   // 2. Cible posée, doigt posé et immobile : la boule part vers la cible,
   //    avec la concentration DE CET INSTANT.
   for (const ht of [0.4, 1.3, 2.0, 3.5]) {
     const V = { cible, drag: true, ht };
-    const c = lancerDuChrono("donnee", V, "plombee");
+    const c = lancerDuChrono(V, "plombee");
     const attendu = concentration(ht);
     ok(c && c.cible.x === cible.x && c.cible.y === cible.y && c.coup === "plombee"
        && Math.abs(c.s - attendu) < 1e-12,
@@ -107,9 +113,9 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   }
 
   // 3. Doigt levé, ou en mouvement : s = 1,7.
-  ok(lancerDuChrono("donnee", { cible, drag: false, ht: 3 }, "demi").s === 1.7,
+  ok(lancerDuChrono({ cible, drag: false, ht: 3 }, "demi").s === 1.7,
      "doigt levé : concentration 1,7");
-  ok(lancerDuChrono("donnee", { cible, drag: true, ht: 0.1 }, "demi").s === 1.7,
+  ok(lancerDuChrono({ cible, drag: true, ht: 0.1 }, "demi").s === 1.7,
      "doigt en mouvement (l'immobilité vient d'être remise à zéro) : concentration 1,7");
   ok(etatVisee({ cible, drag: true, ht: 0.1 }).etat === "libre",
      "... et le cercle est au plus large");
@@ -117,7 +123,7 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   // 4. Le corps qui part va bien vers la cible, dispersé à la valeur de s
   //    attendue : 2 000 tirages, tous dans l'ellipse de cette concentration.
   for (const ht of [1.3, 3.5]) {
-    const c = lancerDuChrono("donnee", { cible, drag: true, ht }, "demi");
+    const c = lancerDuChrono({ cible, drag: true, ht }, "demi");
     const { lat, prof } = dispersion(T, Math.hypot(cible.x - departDe(T).x, cible.y - departDe(T).y), "demi", c.s);
     const DEP = departDe(T);
     const dx = cible.x - DEP.x, dy = cible.y - DEP.y, D = Math.hypot(dx, dy);
@@ -141,8 +147,8 @@ console.log("\nTemps écoulé : ce que le chronomètre lance");
   }
 
   // 5. Une main posée vise plus serré qu'une main qui tremble.
-  const serre = lancerDuChrono("donnee", { cible, drag: true, ht: 1.3 }, "demi").s;
-  const tremble = lancerDuChrono("donnee", { cible, drag: true, ht: 4.6 }, "demi").s;
+  const serre = lancerDuChrono({ cible, drag: true, ht: 1.3 }, "demi").s;
+  const tremble = lancerDuChrono({ cible, drag: true, ht: 4.6 }, "demi").s;
   ok(serre < tremble, `main posée ${serre.toFixed(2)} contre main qui tremble ${tremble.toFixed(2)}`);
 }
 

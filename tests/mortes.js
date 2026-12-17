@@ -3,11 +3,19 @@
 // est conservée avec dead:true, exclue du score et des tours. Et tout ça
 // au bit près, deux fois de suite.
 //   npx esbuild tests/mortes.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/mortes.cjs && node /tmp/mortes.cjs
-import { TERRAINS, stepPhysics, corpsLance, scoreMene, nextToPlay } from "../App.jsx";
+import { TERRAINS, stepPhysics, scoreMene, nextToPlay, departDe } from "../App.jsx";
 const R = 11;
 let echecs = 0;
 const verif = (ok, msg) => { console.log((ok ? "  ✓ " : "  ✗ ") + msg); if (!ok) echecs++; };
 const rouler = bodies => { let n = 0; while (stepPhysics(bodies, T) && n++ < 1200) {} return n; };
+// Depuis le lot 7 la fronde n'existe plus : le corps de départ se pose
+// ici à la main, au ras du sol et à pleine vitesse. Ce banc ne mesure pas
+// une portée — il vérifie ce que devient une boule qui franchit une ligne.
+const lancee = (angleDeg, v) => {
+  const rad = (angleDeg * Math.PI) / 180, DEP = departDe(T);
+  return { x: DEP.x, y: DEP.y, r: R, mass: 1, kind: "boule", team: "A", air: 0,
+           vx: Math.sin(rad) * v, vy: -Math.cos(rad) * v };
+};
 let T;
 for (const cle of ["place"]) {
   T = TERRAINS[cle];
@@ -15,7 +23,7 @@ for (const cle of ["place"]) {
   // sortie par le côté : angle plein, forte puissance
   const partie = () => {
     const temoin = { x: T.W / 2 + 20, y: T.L * 0.4, r: R, mass: 1, vx: 0, vy: 0, kind: "boule", team: "B" };
-    const b = corpsLance(T, "point", 100, (T.angleMax * Math.PI) / 180, { team: "A" });
+    const b = lancee(10, 60);
     const bodies = [temoin, b];
     rouler(bodies);
     return { b, temoin };
@@ -34,7 +42,7 @@ for (const cle of ["place"]) {
   verif(Math.hypot(p1.b.vx, p1.b.vy) === 0, "et immobile");
   verif(p1.b.x === p2.b.x && p1.b.y === p2.b.y && p1.temoin.x === p2.temoin.x, "au bit près sur deux simulations");
   // sortie par le fond : tout droit, pleine force
-  const fond = corpsLance(T, "point", 100, 0, { team: "A" });
+  const fond = lancee(0, 70);
   const bf = [fond]; rouler(bf);
   verif(fond.dead && fond.y < 4, `sortie par le fond : morte, y = ${fond.y.toFixed(1)}`);
   // une morte ne touche plus personne

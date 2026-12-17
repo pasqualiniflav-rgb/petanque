@@ -1,10 +1,9 @@
 // Le geste du lancer à la donnée, hors navigateur : l'inverse exact de la
-// projection de la vue joueur, la fenêtre de la vue du dessus, la machine
-// du geste (un tap ne lance pas, l'ajustement est relatif, l'immobilité se
-// remet à zéro au-delà de 7 px) et l'intégrité de la fronde.
+// projection de la vue joueur et la machine du geste (un tap ne lance pas,
+// l'ajustement est relatif, l'immobilité se remet à zéro au-delà de 7 px).
 //   npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
-import { TERRAINS, fenetreDessus, terrainDepuisCanvas, concentration, dispersion, pxParMetre,
-         gesteFronde, corpsLance, zoneDeChute, chutePour, dimensionsVue, departDe,
+import { TERRAINS, concentration, dispersion, pxParMetre,
+         zoneDeChute, chutePour, dimensionsVue, departDe,
          COTES_DU_GESTE, normalize, TERRAIN_UNIQUE } from "../App.jsx";
 import { vueDe, projeter, deprojeter, grossi, cameraRepos, CAM_VISEE, VUE, ZOOM_VISEE } from "../vuejoueur.js";
 import { CHARTES, ORDRE_CHARTES } from "../chartes.js";
@@ -32,26 +31,6 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   verif(pire <= 0.5, `${T.nom} : écart maximal aller-retour ${pire.toFixed(4)} px (seuil 0,5)`);
 }
 
-// --- La fenêtre de la vue du dessus ----------------------------------
-console.log("\n=== La fenêtre de la vue du dessus ===");
-for (const [cle, T] of Object.entries(TERRAINS)) {
-  let pire = 0;
-  for (let i = 0; i < 1000; i++) {
-    const foc = T.camera ? { x: (i * 53) % T.W, y: (i * 149) % T.L } : null;
-    const fen = fenetreDessus(T, foc);
-    const ecran = { x: (i * 17) % 390, y: (i * 29) % 556 };
-    const q = terrainDepuisCanvas(T, foc, ecran);
-    // retour à l'écran : la transformation est une simple translation
-    pire = Math.max(pire, Math.hypot((q.x - fen.x) - ecran.x, (q.y - fen.y) - ecran.y));
-  }
-  verif(pire < 1e-9, `${T.nom} : aller-retour écran ↔ terrain exact (${pire.toExponential(1)} px)`);
-  // le terrain classique ne zoome pas : la fenêtre ne dépend pas du point visé
-  if (!T.camera) {
-    const a = fenetreDessus(T, { x: 10, y: 10 }), b = fenetreDessus(T, { x: 300, y: 500 });
-    verif(a.x === b.x && a.y === b.y, `${T.nom} : pas de zoom à la visée (fenêtre identique)`);
-  }
-}
-
 // --- La machine du geste ---------------------------------------------
 // On rejoue le gestionnaire sans navigateur : même logique, mêmes seuils.
 console.log("\n=== La machine du geste ===");
@@ -59,8 +38,12 @@ const { CIBLE_AU_DESSUS, IMMOBILE, TENIR_MIN, CONCENTRE_MIN } = COTES_DU_GESTE;
 function machine(T) {
   const DEP = { x: T.W / 2, y: T.L - 30 }, pm = pxParMetre(T);
   const V = { cible: null, drag: false, ancre: null, off: null, ht: 0 };
-  const versTerrain = p => terrainDepuisCanvas(T, null, p);
-  const versEcran = c => { const f = fenetreDessus(T, null); return { x: c.x - f.x, y: c.y - f.y }; };
+  // Depuis le lot 7, le doigt passe par la projection de la vue joueur,
+  // caméra AU REPOS — exactement ce que fait `terrainDuDoigt`.
+  const { h: VH } = dimensionsVue();
+  const v = vueDe(T, 390, VH, cameraRepos());
+  const versTerrain = p => deprojeter(v, T, p.x, p.y);
+  const versEcran = c => projeter(v, T, c.x, c.y);
   const viser = p => {
     const q = versTerrain({ x: p.x + V.off.x, y: p.y + V.off.y });
     V.cible = { x: Math.max(15, Math.min(T.W - 15, q.x)), y: Math.max(15, Math.min(DEP.y - pm, q.y)) };
@@ -91,7 +74,7 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   // la cible se pose 84 px au-dessus du doigt
   m = machine(T);
   m.down({ x: 180, y: 400 });
-  const e = (() => { const f = fenetreDessus(T, null); return { x: m.V.cible.x - f.x, y: m.V.cible.y - f.y }; })();
+  const e = projeter(vueDe(T, 390, dimensionsVue().h, cameraRepos()), T, m.V.cible.x, m.V.cible.y);
   verif(Math.abs((400 - e.y) - CIBLE_AU_DESSUS) < 1e-9, `${T.nom} : la cible se pose ${(400 - e.y).toFixed(0)} px au-dessus du doigt`);
   // un nouveau toucher ailleurs ajuste en RELATIF : la cible ne saute pas
   const avant = { ...m.V.cible };
@@ -99,8 +82,15 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   m.down({ x: 120, y: 300 });
   verif(Math.hypot(m.V.cible.x - avant.x, m.V.cible.y - avant.y) < 1e-9,
     `${T.nom} : un nouveau toucher ajuste en relatif, la cible ne saute pas sous le doigt`);
+  // puis elle suit le doigt au pixel — À L'ÉCRAN : en vue joueur, dix
+  // pixels de doigt ne font pas dix pixels de terrain (c'est la
+  // perspective), mais la cible garde son écart avec le doigt.
+  const ecr = c => projeter(vueDe(T, 390, dimensionsVue().h, cameraRepos()), T, c.x, c.y);
+  const e0 = ecr(avant);
   m.move({ x: 130, y: 300 });
-  verif(Math.abs(m.V.cible.x - (avant.x + 10)) < 1e-9, `${T.nom} : puis elle suit le doigt au pixel`);
+  const e1 = ecr(m.V.cible);
+  verif(Math.abs(e1.x - (e0.x + 10)) < 1e-6 && Math.abs(e1.y - e0.y) < 1e-6,
+    `${T.nom} : puis elle suit le doigt au pixel (écran : ${(e1.x - e0.x).toFixed(3)} px pour 10 px de doigt)`);
   // au-delà de 7 px, la concentration repart de zéro
   m = machine(T);
   m.down({ x: 180, y: 400 }); m.tenir(1.0);
@@ -108,48 +98,6 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
   verif(m.V.ht === 1.0, `${T.nom} : un glissé de 4 px ne casse pas la concentration`);
   m.move({ x: 193, y: 400 });
   verif(m.V.ht === 0, `${T.nom} : un glissé de 9 px la remet à zéro`);
-}
-
-// --- La fronde est intacte --------------------------------------------
-// La formule ci-dessous est RECOPIÉE TELLE QUELLE du gestionnaire tel qu'il
-// était au commit de départ du lot 2 (3c3233b, App.jsx, surPointerMove). Le
-// lot 2 l'a sortie du gestionnaire sans toucher une opération : ce banc le
-// prouve sur 50 gestes rejoués, et `corpsLance` fait le reste (lot 1 :
-// identique au bit près).
-function gesteAuCommitDeDepart(T, x0, y0, x, y) {
-  const dx = x - x0, dy = y - y0;
-  const len = Math.hypot(dx, dy);
-  const A = T.angleMax;
-  const brut = (Math.atan2(-dx, dy) * 180) / Math.PI;
-  const angle = Math.round(Math.max(-A, Math.min(A, brut * (A / 40))));
-  const power = Math.round(Math.max(25, Math.min(100, 25 + ((len - 24) / 190) * 75)));
-  return { angle, power, valide: dy > 24 && len > 24 };
-}
-console.log("\n=== La fronde est intacte ===");
-for (const [cle, T] of Object.entries(TERRAINS)) {
-  let diff = 0, n = 0;
-  // 50 gestes : toutes les directions, toutes les longueurs, les cas limites
-  for (let i = 0; i < 50; i++) {
-    const x0 = 100 + (i * 7) % 200, y0 = 300 + (i * 13) % 200;
-    const x = x0 + Math.round(Math.cos(i * 0.73) * 120), y = y0 + Math.round(Math.sin(i * 0.41) * 150);
-    const a = gesteFronde(T, x0, y0, x, y), b = gesteAuCommitDeDepart(T, x0, y0, x, y);
-    n++;
-    if (a.angle !== b.angle || a.power !== b.power || a.valide !== b.valide) diff++;
-  }
-  verif(diff === 0, `${T.nom} : ${n} gestes rejoués, ${diff} écart avec le commit de départ`);
-  // et le corps qui en sort, au bit près, pour les gestes valides
-  let dc = 0, nc = 0;
-  for (let i = 0; i < 50; i++) {
-    const g = gesteFronde(T, 170, 380, 170 + ((i * 11) % 90) - 45, 380 + 30 + (i * 3) % 170);
-    if (!g.valide) continue;
-    nc++;
-    for (const genre of ["point", "tir", "coch"]) {
-      const rad = (g.angle * Math.PI) / 180;
-      const c1 = corpsLance(T, genre, g.power, rad, {}), c2 = corpsLance(T, genre, g.power, rad, {});
-      if (JSON.stringify(c1) !== JSON.stringify(c2)) dc++;
-    }
-  }
-  verif(dc === 0, `${T.nom} : ${nc} gestes valides, corps lancé reproductible au bit près`);
 }
 
 // --- Une partie d'avant le lot 6 se migre ----------------------------
@@ -200,16 +148,17 @@ console.log("\n=== La zone de chute est dans la fenêtre de visée ===");
     // « contain », c'est elle qui convertit les 84 px CSS
     const kAff = Math.min(390 / VW, 844 / VH);
     const haut = CIBLE_AU_DESSUS / kAff;
+    // la vue de visée AU REPOS : c'est elle qui convertit terrain → écran
+    const v = vueDe(T, 390, VH, cameraRepos());
     console.log(`\n  ${T.nom} — zone légale du cochonnet : ${T.cochMin} à ${T.cochMax} px`);
     for (const coch of [T.cochMin, T.cochMax]) {
       const mene = { cochonnet: { x: DEP.x, y: DEP.y - coch }, boules: [] };
       for (const coup of ["roulette", "demi", "plombee"]) {
         const chute = chutePour(T, coup, coch);
         const point = { x: DEP.x, y: DEP.y - chute };
-        const foc = zoneDeChute(T, mene, coup);
-        const fen = fenetreDessus(T, foc);
-        const cx = point.x - fen.x, cy = point.y - fen.y;
-        const dansLaFenetre = cx >= 0 && cx <= VW && cy >= 0 && cy <= VH;
+        const e = projeter(v, T, point.x, point.y);
+        const cx = e ? e.x : -1, cy = e ? e.y : -1;
+        const dansLaFenetre = !!e && cx >= 0 && cx <= 390 && cy >= 0 && cy <= VH;
         // un doigt pose la cible 84 px au-dessus de lui : il doit rester
         // sur le canvas
         const doigtY = cy + haut;
@@ -224,8 +173,8 @@ console.log("\n=== La zone de chute est dans la fenêtre de visée ===");
         { x: DEP.x + 40, y: DEP.y - coch + 25, team: "B" },
         { x: DEP.x - 90, y: DEP.y - coch - 200, team: "B" }] };
       const focTir = zoneDeChute(T, avecBoules, "tir");
-      const fenTir = fenetreDessus(T, focTir);
-      const cyTir = avecBoules.boules[0].y - fenTir.y;
+      const eTir = projeter(v, T, avecBoules.boules[0].x, avecBoules.boules[0].y);
+      const cyTir = eTir ? eTir.y : -1;
       verif(Math.abs(focTir.x - avecBoules.boules[0].x) < 1e-9 && cyTir >= 0 && cyTir <= VH,
         `${T.nom} · cochonnet ${(coch/pm).toFixed(1)} m · tir : la caméra se cale sur la boule adverse la plus proche`);
     }

@@ -629,8 +629,7 @@ function polygoneTerrain(ctx, versEcran, pts) {
 // `enHauteur(x, y, h)` : la même conversion, mais pour un point élevé de
 // `h` mètres. La vue joueur la fournit — le piquet et son fanion y sont
 // alors de vrais objets du monde, hauts de 0,45 m, comme dans le
-// prototype. La vue du dessus ne la fournit pas : vue d'en haut, un piquet
-// vertical ne se verrait pas, et c'est un repère en pixels qui le remplace.
+// prototype.
 export function dessinerVisee(ctx, d, charte, versEcran, grossir, pm, enHauteur) {
   if (!d || !d.cible) return;
   const C = charteDe(charte), D = C.donnee, cib = d.cible;

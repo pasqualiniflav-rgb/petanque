@@ -126,17 +126,15 @@ Messages passagers : plaque émaillée, sur le terrain comme ailleurs.
 
 ## 6. Lisibilité du geste
 
-- Flèche de visée : **direction seule**, style distinct par mode —
-  pointé : trait plein sable foncé ; tir : trait pointillé. Aucune jauge de
-  force affichée, aucun point de chute : la distance se jauge au geste.
-  **Cette règle vaut pour la fronde.**
-- **Exception — lancer à la donnée** : la cible et le cercle de précision
-  s'affichent pendant la visée, **au lanceur seul**. Aucune jauge de force.
+- **Le lancer à la donnée, seul lancer depuis le lot 7** : la cible et le
+  cercle de précision s'affichent pendant la visée, **au lanceur seul**.
+  Aucune jauge de force, aucun repère de direction — la cible le remplace.
   C'est le principe même du coup : le joueur ne règle plus de force, il pose
   l'endroit où la boule doit tomber, et le cercle lui montre la main qu'il a
   ce jour-là. Rien n'en part vers les autres joueurs : ni cible, ni cercle,
-  ni concentration. En mode Donnée, le repère de direction disparaît —
-  la cible le remplace.
+  ni concentration.
+  (La fronde — direction au glissé, force à la longueur, flèche de visée
+  sans jauge — est partie au lot 7, avec la vue du dessus.)
 - **Ligne d'aide du geste** : la plaque qui rappelle où en est le geste
   (« Pose le doigt sous l'endroit visé », « Ne bouge plus… ») s'affiche
   **en haut du terrain, sous la plaque de score** — jamais en bas, où elle

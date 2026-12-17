@@ -792,6 +792,50 @@ Le banc est neuf : `banc-concurrents.html`. Trois clients (A, B, et C qui regard
 - **Les autres écritures** (`mutate` : tournée, pause, équipe) relisent la base puis réécrivent tout : elles peuvent encore recouvrir un résultat arrivé entre-temps.
 - **Les réservations d'une partie abandonnée restent dans la base**, comme la partie elle-même. Quelques centaines d'octets par lancer.
 
+## 🪃 Lot 7 — livraison 1 : la fronde et la vue du dessus s'en vont *(mission-lancer-donnee.md)*
+
+Première des cinq livraisons du lot 7. Le lancer à la Donnée devient le seul lancer, la vue du joueur la seule vue. **Rien du ressenti du lancer ne bouge** : caméra, geste, physique, règles, figures et interface sont inchangés, et les résultats de lancer sont identiques au bit près (voir l'empreinte, ci-dessous).
+
+### Ce qui est parti
+
+| Ce qui est retiré | Où |
+| --- | --- |
+| **La fronde** : `corpsLance`, `gesteFronde`, `simulerCoup`, les constantes `FRONDE_MU`/`FRONDE_GLISSE`/`porteeFronde`/`volFronde`, les cotes de terrain qui ne servaient qu'à elle (`vPoint`, `volPoint`, `volCoch`, `cochVif`, `airMin`, `airTir`, `angleMax`), les états `angle`/`power`/`mode`/`geste` et le tirage au hasard avant chaque coup | `App.jsx` |
+| **La vue du dessus** : `drawField` (248 lignes), `fenetreDessus`, `terrainDepuisCanvas`, la mini-carte, le sable en tuiles (`tuileSable`, `motifDuSable`, `nuancesDuSable`), le calque de traces 2D (`calqueTraces`, `marquerTraces`, `marquerImpact`, `marquerPose`, `fusionnerTraces`, `estomperTraces`), les boules 2D (`paletteBoule`, `dessinerBoule`, `spriteOmbreBoule`), le voile de lumière et l'ombre de platane 2D | `App.jsx` |
+| **Les réglages** « LANCER : Donnée / Fronde » et « VUE DU TERRAIN : De dessus / Joueur » ; `petanque.lancer` et `petanque.vue` ne sont plus lus | options de la partie |
+| **Le didacticiel de la fronde** (trois étapes et leurs trois dessins) et sa section « Le geste » dans l'écran d'aide | `Didacticiel`, `PanneauAide` |
+| **Quatre bancs qui ne mesuraient qu'elle** : `tests/portees.js`, `tests/tir.js`, `tests/vitesse.js`, `tests/carreau.js`, et la référence `tests/portees-reference.json` | `tests/` |
+
+Au passage : la section « Les terrains » de l'écran d'aide parlait encore de *Classique* et de *Long 10 m* avec sa mini-carte — deux choses parties au lot 6 et à cette livraison. Elle est retirée.
+
+### Ce qui a dû changer, faute de fronde
+
+- **Le lancer automatique du chronomètre.** Il partait jusqu'ici d'un couple (angle, force) tiré au hasard — la fronde. `lancerDuChrono` rend maintenant *toujours* un lancer à la donnée : avec une cible posée, celle de l'instant et sa concentration, inchangé ; **sans cible posée, la zone de chute du coup en cours** (là où la caméra regardait déjà), **main libre — s = 1,7, la plus grosse dispersion du jeu**. Même chose pour le lancer d'un absent par un autre appareil, et pour `window.BANC.lancerAuto()`.
+- **Le temps de lancer** est 30 s pour tout le monde (les 20 s de la fronde sont parties avec elle).
+- **Le bouton « LANCER LE COCHONNET »** n'existait qu'à la fronde ; il ne reste que la plaque « Pose le cochonnet ».
+- `tests/mortes.js` pose maintenant son corps de départ à la main (position, vitesse) au lieu de passer par `corpsLance` : les règles qu'il vérifie — une boule qui franchit une ligne garde sa vitesse, s'arrête contre la planche, ne compte ni au score ni pour le tour — n'ont rien à voir avec la fronde.
+- Le contrôle « aucun sous-pas plus long que le rayon d'une boule » (pas de tunnel) quittait le jeu avec `tests/vitesse.js` : il est repris dans `tests/donnee.js`.
+- `tests/visee.js` passait par la fenêtre de la vue du dessus pour convertir doigt ↔ terrain. Il passe maintenant par `deprojeter`/`projeter` de la vue joueur — ce que fait le jeu. Une assertion a changé de forme : « la cible suit le doigt au pixel » se vérifie **à l'écran** et non plus en coordonnées terrain, la perspective faisant que dix pixels de doigt ne sont pas dix pixels de terrain.
+
+### Preuves de la livraison 1
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| La fronde et la vue du dessus sont parties | `grep -i fronde` et `grep dessus` sur `App.jsx` et `vuejoueur.js` : plus une référence au code ni aux réglages, seulement les mots français « au-dessus ». `App.jsx` passe de **5 621 à 4 626 lignes** |
+| Une partie ancienne qui les avait choisies se charge et se joue | `petanque.lancer = "fronde"` et `petanque.vue = "dessus"` posés dans le `localStorage`, puis rechargement : le jeu s'ouvre en vue joueur, à la donnée, et joue (cochonnet posé, relance d'un cochonnet trop loin, boule jouée). Les deux réglages restent dans le `localStorage`, simplement ignorés — rien dans l'état partagé ne les a jamais portés |
+| Mêmes résultats de lancer, au bit près | banc neuf `tests/empreinte.js` : **72 lancers** (quatre coups × six distances × trois écarts latéraux) rejoués pas à pas sur un tapis de trois corps, plus les tirages de dispersion ; toutes les positions finales imprimées en hexadécimal. **Fichier identique avant et après** (`d079684cb955f7c89b351641320b0b05`) |
+| Les bancs passent | **neuf bancs Node** (chrono, pause, figures, mortes, donnée, visée, concurrents, empreinte, bots) : tout passe. `banc-concurrents.html` sur la base du banc : **huit cas sur huit réussis** |
+| Le poids | `app.js` passe de **157 320 à 136 575 octets** (−13,2 %) |
+| La fluidité n'a pas bougé | `banc-chrome.py mesure 4 6` (processeur ralenti ×4, densité 2, six coups), avant et après dans la même session. **Après** : vol 60,3 à 61,6 i/s, pire image 18,7 à 40,4 ms ; retour 59,8 à 60,2 i/s, pire 19,9 à 29,8 ms. **Avant (6135f9f)** : vol 59,4 à 61,8 i/s, pire 18,6 à 37,8 ms ; retour 59,1 à 60,1 i/s, pire 18,2 à 33,8 ms. Les parts `traces` (0,05 ms/image) et `fusion` ont disparu du relevé : le calque de traces 2D était peint à chaque image **même en vue joueur**, qui ne le lisait pas |
+
+**Piège du banc de fluidité, à retenir pour les livraisons suivantes.** La **première** exécution de `banc-chrome.py` dans une session de travail est inutilisable : elle paie le démarrage à froid de Chrome et montre des pires images de 90 à 180 ms qui ne se reproduisent pas. Deux paires de mesures l'ont fait croire à une régression ; en inversant l'ordre (avant d'abord, après ensuite), le build du lot 7 est ressorti propre. **Mesurer toujours les deux builds en seconde position**, ou jeter la première exécution.
+
+### À trancher avec Flavio
+
+- **Le « lancer tout seul » du chronomètre est devenu bien meilleur qu'avant.** Un angle et une force tirés au hasard envoyaient la boule n'importe où ; la zone de chute du coup, même à main libre, la pose à quelques dizaines de centimètres du cochonnet. Un joueur qui laisse filer le temps est donc moins puni. Si ce n'est pas voulu, deux pistes : un `s` bien plus grand (la dispersion est linéaire en `s`), ou un point de chute tiré au hasard dans la zone légale.
+- **Le relevé des parts du dessin (`?mesure`) compare le dernier coup des six**, et ce coup est tiré au hasard : les moyennes `sol`, `boules`, `dessin` d'une exécution à l'autre ne sont pas strictement comparables. Pour le coût par couche demandé par la mission (livraisons 3 et 4), il faudra fixer le coup mesuré.
+- **`node_modules/`, `package.json` et `package-lock.json`** (créés par le `npm install` de BUILD.md) sont ajoutés au `.gitignore`. Le dépôt n'avait pas de manifeste et BUILD.md donne la commande d'installation à la main : rien n'est perdu, mais c'est un choix, à dire si tu préfères versionner le manifeste.
+
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
 | # | Item | Détail | Effort | Dépend de |

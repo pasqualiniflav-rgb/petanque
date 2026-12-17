@@ -135,6 +135,14 @@ for (const [cle, T] of Object.entries(TERRAINS)) {
     verif(pireChute <= unPas + 0.01, `tir : chute courte d'au plus ${pireChute.toFixed(2)} px — un sous-pas (${unPas.toFixed(2)} px), le recul assumé du tir au fer`);
   }
 
+  // --- Pas de tunnel ---------------------------------------------------
+  // Repris de tests/vitesse.js, parti au lot 7 avec la fronde : le vrai
+  // critère, c'est qu'un sous-pas ne dépasse jamais le rayon d'une boule —
+  // sans quoi elle passerait au travers d'une autre. Le corps le plus
+  // rapide du jeu est le tir (T.vTir).
+  verif(T.vTir / T.subSteps < R,
+        `déplacement maximal par sous-pas : ${(T.vTir / T.subSteps).toFixed(1)} px, sous le rayon d'une boule (${R.toFixed(1)} px, ${T.subSteps} sous-pas)`);
+
   // --- Le cochonnet : cloche douce, et il s'arrête un peu après --------
   // Lot 6 bis. Il ne suit plus la demi-portée : son vol est plus lent, et
   // il roule un dixième de la distance (jamais plus de 1,20 m) au lieu des

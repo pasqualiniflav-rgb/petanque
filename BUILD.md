@@ -200,18 +200,26 @@ Le banc de visée, lui, range les réservations à part (`bancres.…` dans
 
 ## Tests numériques de la physique
 
-`tests/portees.js` rejoue des lancers hors navigateur sur les deux
-terrains : il compare la portée d'un pointé (vol puis roulé) à celle du
-simple roulé d'origine, fait de même pour le cochonnet, et vérifie que
-deux simulations identiques donnent le même résultat au bit près. À
-lancer après tout changement dans `stepPhysics`, `corpsLance` ou les
-constantes `TERRAINS` :
+Depuis le lot 7, la fronde n'existe plus : quatre bancs qui ne mesuraient
+qu'elle sont partis avec elle — `portees.js` (sa portée d'avant le lot
+6 ter), `tir.js` (la règle d'or « à force égale »), `vitesse.js` (ses
+portées figées, `portees-reference.json`) et `carreau.js` (sa plage de
+force). Ce qu'ils gardaient d'utile a été repris : le déplacement maximal
+par sous-pas est passé dans `tests/donnee.js`, le carreau et le tir au fer
+y étaient déjà, et `tests/mortes.js` pose maintenant son corps de départ à
+la main au lieu de passer par la fronde.
+
+`tests/empreinte.js` est l'empreinte des RÉSULTATS DE LANCER : 72 lancers
+fixes (quatre coups × six distances × trois écarts latéraux) rejoués pas à
+pas sur un tapis de trois corps, plus les tirages de dispersion, et toutes
+les positions finales imprimées en hexadécimal — le bit, pas l'arrondi.
+Deux exécutions qui donnent le même fichier prouvent qu'un changement n'a
+pas touché au lancer. C'est la preuve « mêmes résultats de lancer » du
+lot 7 : on garde la sortie avant la livraison, on la compare après.
 
 ```bash
-npx esbuild tests/portees.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/portees.cjs && node /tmp/portees.cjs
+npx esbuild tests/empreinte.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/emp.cjs && node /tmp/emp.cjs
 ```
-
-Tolérance : ±3 % sur les portées. Le script sort en erreur au premier écart.
 
 `tests/chrono.js` vérifie que l'horloge du tour s'ancre sur l'identité du
 tour et non sur `rev` : une écriture qui ne joue rien (joueur qui rejoint,
@@ -253,15 +261,6 @@ par coup reste imperceptible. Il tourne en **deux minutes environ** : les
 npx esbuild tests/bots.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/bots.cjs && node /tmp/bots.cjs
 ```
 
-`tests/tir.js` vérifie la règle d'or du tir : à force égale il porte à la même
-distance que le pointé (±5 % aux forces 25/50/75/100) et, s'il ne frappe rien,
-glisse puis roule après la chute (60-90 px en classique, 150-220 en long).
-
-`tests/vitesse.js` compare les portées aux valeurs de référence figées avant
-l'accélération (`tests/portees-reference.json`, ±2 %), mesure la durée d'un
-pointé (~2 s), vérifie le déplacement par sous-pas (< 11 px) et que le
-carreau reste possible.
-
 `tests/mortes.js` vérifie qu'une boule sortie garde sa vitesse, roule sans
 toucher personne jusqu'à la planche hors-jeu, reste enregistrée avec
 `dead:true`, ne compte ni au score ni pour le tour — au bit près.
@@ -272,8 +271,9 @@ tombe là où on l'a visée (≤ 1 px), que le nombre d'images de vol et le
 roulé suivent le prototype converti à l'échelle du terrain, que le
 cochonnet emprunte la trajectoire de la demi-portée et couvre la zone
 légale, que le tir au fer chasse la boule frappée sur tout le terrain, que
-deux simulations du même corps donnent le même résultat au bit près, et
-que la dispersion tire uniformément dans son ellipse.
+deux simulations du même corps donnent le même résultat au bit près, que
+la dispersion tire uniformément dans son ellipse, et qu'aucun sous-pas ne
+dépasse le rayon d'une boule (pas de tunnel — repris de `vitesse.js`).
 
 ```bash
 npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
@@ -284,20 +284,16 @@ reprises au lot 6 — caméra de visée, focale, zoom de concentration, cotes
 du geste, grossissement des lointains — et vérifie qu'il n'y a plus qu'un
 terrain et qu'une partie enregistrée sur un ancien est migrée. Il vérifie
 par ailleurs le geste du lancer à la donnée hors navigateur :
-que `deprojeter` est l'inverse exact de `projeter` (1 000 points, deux
-terrains), que la fenêtre de la vue du dessus fait un aller-retour exact,
-que la machine du geste respecte ses seuils (un tap de moins de 0,25 s pose
-la cible sans lancer, la cible se pose 84 px au-dessus du doigt, un nouveau
-toucher l'ajuste en relatif, un glissé de plus de 7 px remet la
-concentration à zéro), que la fronde donne le même couple (angle, force)
-qu'au commit de départ sur 50 gestes, et que les couleurs de la visée sont
-déclarées dans les deux chartes.
+que `deprojeter` est l'inverse exact de `projeter` (1 000 points), que la
+machine du geste respecte ses seuils (un tap de moins de 0,25 s pose la
+cible sans lancer, la cible se pose 84 px au-dessus du doigt, un nouveau
+toucher l'ajuste en relatif — la cible garde son écart avec le doigt À
+L'ÉCRAN, la perspective faisant que dix pixels de doigt ne sont pas dix
+pixels de terrain —, un glissé de plus de 7 px remet la concentration à
+zéro), et que les couleurs de la visée sont déclarées dans les deux
+chartes.
 
 ```bash
 npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
 ```
 
-`tests/carreau.js` mesure, pour une boule cible posée à différentes
-distances, la plage de force (donc de longueur de geste) qui la déloge :
-c'est la tolérance du carreau. Même commande, en remplaçant `portees` par
-`carreau`.
