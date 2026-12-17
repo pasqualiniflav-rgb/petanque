@@ -55,6 +55,7 @@ export const MESURE = (() => {
   const parts = new Map();       // part du travail → { n, somme, pire }
   const cameras = [];            // les 900 dernières images de caméra
   const corpss = [];             // le corps lancé, pas de physique par pas
+  const dessins = [];            // le corps lancé, DESSIN par image (lot 7)
   const jalons = [];             // du doigt levé à la première image du vol
   let tLache = 0;
   let tPrec = 0, t0 = 0, reprises = 0;
@@ -122,6 +123,18 @@ export const MESURE = (() => {
       if (corpss.length > 4000) corpss.shift();
     },
     corpsReleve: () => corpss.slice(),
+    // CE QUI EST DESSINÉ, image par image. `corps` ci-dessus relève la
+    // PHYSIQUE — un enregistrement par pas de 1/60 s. Celui-ci relève le
+    // DESSIN — un enregistrement par IMAGE, à la position interpolée entre
+    // deux pas, celle que la caméra suit et que la couche 3D reprendra.
+    // C'est avec lui qu'on prouve que la boule ne tressaute plus.
+    dessine(b, pas) {
+      if (!actif || !b) return;
+      dessins.push({ pas, t: performance.now(), x: +b.x.toFixed(4), y: +b.y.toFixed(4),
+                     air: b.air || 0, pose: b.pose || 0 });
+      if (dessins.length > 4000) dessins.shift();
+    },
+    dessinReleve: () => dessins.slice(),
     camera(cam, moment) {
       if (!actif || !cam) return;
       cameras.push({ t: performance.now(), moment,
@@ -142,7 +155,7 @@ export const MESURE = (() => {
       moment, images: b.n, ips: b.somme > 0 ? (b.n * 1000) / b.somme : 0,
       pire: b.pire, pireA: b.pireA, cout: b.cout / b.n, coutPire: b.coutPire })),
     cameras: () => cameras.slice(),
-    remise() { recentes.length = 0; cameras.length = 0; corpss.length = 0; jalons.length = 0; bilan.clear(); parts.clear(); tPrec = 0; reprises = 0; },
+    remise() { recentes.length = 0; cameras.length = 0; corpss.length = 0; dessins.length = 0; jalons.length = 0; bilan.clear(); parts.clear(); tPrec = 0; reprises = 0; },
   };
   try { if (globalThis.window) globalThis.window.MESURE = m; } catch {}
   return m;
@@ -463,8 +476,70 @@ const REBOND_PROTO = 0.1;      // part de vitesse verticale rendue au rebond
 const REBOND_COCH = 0.3;
 const REBOND_MIN = 0.6;        // sous cette vitesse verticale, plus de rebond (m/s)
 const MASSE_BOULE = 1, MASSE_COCH = 0.04;
-const PAS_PHYS = 1 / 60;       // le pas de physique, fixe
-export const PAS_MAX = 4;      // au plus quatre pas joués par image
+export const PAS_PHYS = 1 / 60;  // le pas de physique, fixe
+export const PAS_MAX = 4;        // au plus quatre pas joués par image
+
+// ---------- Le dessin entre deux pas (lot 7) -----------------------
+// La physique avance par pas fixes de 1/60 s ; le temps réel, lui, ne
+// tombe jamais juste. Si chaque image dessinait la position du DERNIER PAS
+// joué, une image sur vingt n'en jouerait aucun (la boule reste sur place)
+// et la suivante en jouerait deux (elle saute) — pour une gigue d'une
+// milliseconde entre images. C'est le tressautement que le prototype n'a
+// pas : lui avance du temps réel exact à chaque image.
+//
+// On dessine donc ENTRE le pas précédent et le pas courant, au prorata de
+// ce qui reste dans l'accumulateur. Le compte tombe juste : après les pas
+// d'une image, le temps de physique vaut N·P et l'accumulateur t − N·P ;
+// dessiner entre N−1 et N à ce prorata revient à dessiner l'instant
+// (N−1)·P + (t − N·P) = t − P. Le dessin accuse donc UN PAS de retard
+// (16,7 ms), toujours le même — et c'est ce retard constant qui le rend
+// lisse.
+//
+// LA PHYSIQUE NE CHANGE PAS : mêmes pas, même suite, même résultat au bit
+// près. `corpsDessines` ne rend que des COPIES, jamais rendues au moteur.
+const CHAMPS_DESSIN = ["x", "y", "air", "vx", "vy", "vz"];
+// RIEN NE S'ALLOUE EN RÉGIME. Au premier jet, le relevé et les copies
+// allouaient un objet par corps et par pas : 0,05 ms par image en moyenne,
+// mais jusqu'à 3 ms quand le ramasse-miettes passait — sur un budget de
+// 16,7 ms, et avant même que la couche 3D soit là. Les deux fonctions
+// prennent donc un TAMPON que la boucle garde d'une image à l'autre.
+export const tamponDessin = () => ({ prec: [], out: [], copies: [] });
+
+// L'état d'avant le pas, réduit à ce que le dessin lit. Appelé juste avant
+// chaque `stepPhysics` : après les pas d'une image, il tient le pas N−1.
+export function releverCorps(bodies, tampon) {
+  const out = tampon || [];
+  out.length = bodies.length;
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i], o = out[i] || (out[i] = {});
+    for (let j = 0; j < CHAMPS_DESSIN.length; j++) o[CHAMPS_DESSIN[j]] = b[CHAMPS_DESSIN[j]];
+  }
+  return out;
+}
+// `f` = accu / PAS_PHYS, borné à [0, 1] ; 1 quand la simulation est finie
+// (on montre alors le tapis exact, pas le pas d'avant).
+export function corpsDessines(bodies, prec, f, tampon) {
+  const n = bodies.length;
+  if (!prec || prec.length !== n || !(f < 1)) return bodies;
+  const k = f > 0 ? f : 0;
+  const t = tampon || tamponDessin();
+  const out = t.out;
+  out.length = n;
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i], p = prec[i];
+    // un corps qui n'a pas bougé entre les deux pas n'a rien à interpoler :
+    // on rend l'original, sans copie. En vol, un seul corps bouge.
+    if (p.x === b.x && p.y === b.y && p.air === b.air) { out[i] = b; continue; }
+    const o = t.copies[i] || (t.copies[i] = {});
+    Object.assign(o, b);
+    for (let j = 0; j < CHAMPS_DESSIN.length; j++) {
+      const c = CHAMPS_DESSIN[j], a = p[c], z = b[c];
+      if (typeof a === "number" && typeof z === "number") o[c] = a + (z - a) * k;
+    }
+    out[i] = o;
+  }
+  return out;
+}
 // Les mêmes lois, dans les unités du moteur : pixels, et par image de
 // 1/60 s. `dec` est un freinage par image² ; `arret`, une vitesse par image.
 export function loisDe(T) {
@@ -631,15 +706,46 @@ export function etatVisee(V) {
   return { etat: V.ht < 2.4 ? (s < 0.75 ? "posee" : "serre") : (s < 0.75 ? "posee" : "tremble"), s };
 }
 
+// LE POINT DE CHUTE TIRÉ AU HASARD DANS LA ZONE LÉGALE. C'est ce qui
+// remplace, depuis le retrait de la fronde (lot 7), le couple (angle,
+// force) tiré au hasard : la boule « part toute seule », n'importe où dans
+// le terrain, et le joueur qui laisse filer le chronomètre est puni autant
+// qu'avant.
+//   - Boule : uniforme sur toute l'aire où une cible peut être POSÉE —
+//     les bornes de `viser` : un rayon de boule plus 4 px des lignes de
+//     côté, au moins un mètre devant le cercle, jusqu'à la ligne de fond.
+//   - Cochonnet : la zone légale est celle de la règle (6 à 10 m du
+//     cercle), et elle porte sur l'endroit où il S'ARRÊTE. On tire donc le
+//     point d'arrêt voulu — sa distance et son écart latéral —, et
+//     `chutePour` donne le point de chute qui l'y amène, SUR LA MÊME
+//     DIRECTION : exactement ce que fait `zoneDeChute`. (Convertir la
+//     seule composante en profondeur, puis décaler latéralement, allonge
+//     le lancer : 17 cm de trop au bord du terrain.)
+// `rnd` pour les bancs ; sinon `Math.random`, sur le seul appareil qui
+// tient le chronomètre — exactement comme le bruit d'avant.
+export function cibleAuHasard(T, mene, coup, rnd) {
+  const r0 = rnd || Math.random;
+  const DEP = departDe(T), pm = pxParMetre(T);
+  const xmin = R_BOULE + 4, xmax = T.W - R_BOULE - 4;
+  const x = xmin + r0() * (xmax - xmin);
+  if (!mene || !mene.cochonnet) {
+    const d = T.cochMin + r0() * ((T.cochMax || T.cochMin * 1.5) - T.cochMin);
+    const dx = Math.max(-d, Math.min(d, x - DEP.x));
+    const dy = -Math.sqrt(Math.max(0, d * d - dx * dx));   // vers le fond
+    const chute = chutePour(T, "coch", d);
+    return { x: DEP.x + (dx / d) * chute, y: DEP.y + (dy / d) * chute };
+  }
+  const ymin = R_BOULE + 4, ymax = DEP.y - pm;
+  return { x, y: ymin + r0() * (ymax - ymin) };
+}
+
 // CE QUE LE CHRONOMÈTRE LANCE quand le temps est écoulé, pour le joueur
 // dont c'est le tour SUR CET APPAREIL. Une cible posée est une intention :
 // la boule part avec la visée de cet instant — la cible du moment, et la
 // concentration du moment.
-// Sans cible posée, la boule part quand même : vers `defaut` (la zone de
-// chute du coup en cours, là où la caméra regardait déjà), main libre —
-// s = 1,7, la plus grosse dispersion du jeu. C'est le « lancer tout seul »
-// depuis le retrait de la fronde (lot 7), qui emportait avec elle le
-// couple (angle, force) tiré au hasard.
+// Sans cible posée, la boule part quand même, vers `defaut` — le point de
+// chute tiré au hasard par `cibleAuHasard` —, main libre : s = 1,7, la
+// plus grosse dispersion du jeu.
 export function lancerDuChrono(V, coup, defaut) {
   if (V && V.cible) return { coup, cible: { ...V.cible }, s: etatVisee(V).s };
   if (!defaut) return null;
@@ -2545,6 +2651,8 @@ export default function Petanque() {
     const ctx = cv.getContext("2d");
     const marquer = !revoir; // un « Revoir » ne recreuse pas le terrain
     let pas = 0, temps = 0, accu = 0, rendu = false, retourImages = 0, premiereImage = 0;
+    let prec = null;   // le pas N−1, pour le dessin entre deux pas
+    const tampon = tamponDessin();
     const finir = () => {
       poserAnimating(false); setNotice("");
       if (marquer) {
@@ -2578,6 +2686,7 @@ export default function Petanque() {
         accu += Math.min(dtR, PAS_PHYS * PAS_MAX);
         let moving = true, ceTour = 0;
         while (accu >= PAS_PHYS && ceTour < PAS_MAX) {
+          prec = releverCorps(bodies, tampon.prec);
           avantPas(bodies);
           moving = stepPhysics(bodies, Tg);
           apresPas(bodies, Tg);
@@ -2590,13 +2699,18 @@ export default function Petanque() {
         {
           const lanceurId = g.replay?.thrown?.pid;
           const lui = g.players.find(p => p.id === lanceurId) || g.players.find(p => p.id === nextToPlay(g));
+          // LE DESSIN ENTRE DEUX PAS : la caméra et les corps dessinés
+          // partagent la même position interpolée, jamais celle du dernier
+          // pas. La physique, elle, n'a rien vu.
+          const vus = corpsDessines(bodies, prec, moving ? accu / PAS_PHYS : 1, tampon);
+          MESURE.dessine(vus[vus.length - 1], pas);
           majEffets(effetsRef.current, dtR);
-          avancerCamera(Tg, bodies, null, dtR);
+          avancerCamera(Tg, vus, null, dtR);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
           // le geste dure deux dixièmes de seconde, au départ du lancer
           const gr = gesteRenduRef.current;
           const av = Math.max(0, Math.min(1, temps / 0.2));
-          dessinerVueJoueur(ctx, g, bodies, null, Tg, {
+          dessinerVueJoueur(ctx, g, vus, null, Tg, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
             traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,
@@ -2728,9 +2842,9 @@ export default function Petanque() {
       // CET INSTANT — la cible du moment, et la concentration du moment
       // (doigt posé et immobile : la valeur de s à cet instant ; doigt
       // levé ou en mouvement : 1,7). Sans cible posée, elle part quand
-      // même, vers la zone de chute du coup, main libre.
+      // même, sur un point de chute tiré au hasard dans la zone légale.
       const V = viseeRef.current;
-      const donnee = lancerDuChrono(V, coupDuTour(), zoneDeChute(T, game.mene, coupDuTour()));
+      const donnee = lancerDuChrono(V, coupDuTour(), cibleAuHasard(T, game.mene, coupDuTour()));
       direChrono(V.cible ? "Temps écoulé : la boule part avec ta visée"
                          : "Temps écoulé — la boule part toute seule !");
       throwBoule(meId, true, donnee);
@@ -2738,9 +2852,9 @@ export default function Petanque() {
       autoLancerRef.current = marque;
       direChrono(`Temps écoulé pour ${lui?.name ?? "…"} — lancer automatique !`);
       // Cet appareil-ci ne connaît pas la visée de l'absent — elle n'a
-      // jamais quitté le sien. Il lance sur la zone de chute, main libre.
+      // jamais quitté le sien. Il lance au hasard, comme avant.
       const Ta = terrainDe(game);
-      throwBoule(turnId, true, lancerDuChrono(null, coupDuTour(), zoneDeChute(Ta, game.mene, coupDuTour())));
+      throwBoule(turnId, true, lancerDuChrono(null, coupDuTour(), cibleAuHasard(Ta, game.mene, coupDuTour())));
     }
   });
 
@@ -2781,7 +2895,7 @@ export default function Petanque() {
       if (!id) return "personne ne doit jouer";
       const Tb = terrainDe(g);
       const c = g.mene && !g.mene.cochonnet ? "coch" : "demi";
-      throwBoule(id, true, lancerDuChrono(null, c, zoneDeChute(Tb, g.mene, c)));
+      throwBoule(id, true, lancerDuChrono(null, c, cibleAuHasard(Tb, g.mene, c)));
       return id;
     };
     // ce que CET appareil tient pour vrai : le banc compare les écrans
@@ -3221,6 +3335,8 @@ export default function Petanque() {
     // la cible a fait son office : on l'efface, le joueur en posera une neuve
     viseeRef.current = { cible: null, drag: false, ancre: null, off: null, doigt: null, ht: 0, foc: null, t: 0 };
     let rendu = false, retourImages = 0, accu = 0, temps = 0, premiereImage = 0;
+    let prec = null;   // le pas N−1, pour le dessin entre deux pas
+    const tampon = tamponDessin();
     const loop = () => {
       // Un autre appareil a obtenu cette boule : ce vol n'existe plus.
       // `perdreLancer` a déjà pris l'écran pour jouer le sien.
@@ -3244,6 +3360,7 @@ export default function Petanque() {
         let tp = MESURE.debutPart();
         let moving = true, ceTour = 0;
         while (accu >= PAS_PHYS && ceTour < PAS_MAX) {
+          prec = releverCorps(bodies, tampon.prec);
           avantPas(bodies);
           moving = stepPhysics(bodies, Ts);
           apresPas(bodies, Ts);
@@ -3256,11 +3373,17 @@ export default function Petanque() {
         MESURE.part("physique", tp);
         tp = MESURE.debutPart();
         if (ctx) {
+          // LE DESSIN ENTRE DEUX PAS : la caméra et les corps dessinés
+          // partagent la même position interpolée. La physique n'a rien vu.
+          const vus = corpsDessines(bodies, prec, moving ? accu / PAS_PHYS : 1, tampon);
+          MESURE.dessine(vus[vus.length - 1], pas);
+          MESURE.part("entre-deux-pas", tp);
+          tp = MESURE.debutPart();
           majEffets(effetsRef.current, dtL);
-          avancerCamera(Ts, bodies, null, dtL);
+          avancerCamera(Ts, vus, null, dtL);
           MESURE.camera(camRef.current, retourRef.current ? "retour" : "vol");
           const av = Math.max(0, Math.min(1, temps / 0.2));
-          dessinerVueJoueur(ctx, st, bodies, null, Ts, {
+          dessinerVueJoueur(ctx, st, vus, null, Ts, {
             largeur: largeurVue, hauteur: VIEW_H, densite: densiteVue(), charte: charteRef.current,
             couleurs: TEAM_COLORS, cam: camRef.current,
             traces: tracesRef.current, effets: effetsRef.current, mesure: MESURE,

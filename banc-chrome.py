@@ -117,6 +117,128 @@ async def mesurer_jeu(ralenti, coups):
     finally:
         await ws.close(); proc.terminate()
 
+# ---------- LE TRESSAUT : le dessin image par image (lot 7) ----------
+# La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe
+# jamais juste. Ce mode rejoue un lancer avec la VRAIE boucle d'images et
+# relève, image par image, la position DESSINÉE de la boule. Un seul
+# lancer donne les deux séries :
+#   - le dessin d'aujourd'hui (`MESURE.dessinReleve`, position interpolée) ;
+#   - celui d'avant la livraison 2, reconstitué exactement : à l'image qui
+#     a joué N pas, l'ancien dessin montrait le pas N (`corpsReleve`).
+# On en tire, pour chacune, le nombre d'images où la boule reste sur place
+# et le pire rapport d'une image à la précédente.
+#
+#   python3 banc-chrome.py tressaut 1 3     # 3 lancers, sans ralenti
+TRESSAUT = """(() => {
+  const des = MESURE.dessinReleve(), cor = MESURE.corpsReleve();
+  const par = new Map(); for (const c of cor) if (!par.has(c.pas)) par.set(c.pas, c);
+  const serie = (pos) => {
+    const d = [];
+    for (let i = 1; i < des.length; i++) {
+      const a = pos(des[i - 1]), b = pos(des[i]);
+      if (!a || !b) continue;
+      // hors chute et chocs : on écarte l'image où le corps touche le
+      // sable et ses voisines ; hors fin de course (vol et roulé vif).
+      const saut = des[i].pose !== des[i - 1].pose || (des[i].air > 0) !== (des[i - 1].air > 0);
+      const dt = des[i].t - des[i - 1].t;
+      d.push({ px: Math.hypot(b.x - a.x, b.y - a.y), dt, saut, pas: des[i].pas, air: des[i].air });
+    }
+    const m = d.map((x, i) => x.saut || (d[i-1] && d[i-1].saut) || (d[i+1] && d[i+1].saut));
+    const u = d.filter((x, i) => !m[i] && x.pas > 1 && x.pas < cor.length - 1 && x.dt > 0 && x.dt < 200);
+    // DEUX RAPPORTS. Le brut compare les déplacements, comme le demande
+    // l'ordre de mission ; mais une image deux fois plus longue DOIT
+    // avancer deux fois plus — ce n'est pas un tressaut. Le rapport des
+    // VITESSES (px par milliseconde) est donc le vrai juge de la
+    // régularité ; le brut, lui, dit ce que l'œil voit sur un écran
+    // régulier.
+    let surPlace = 0, pire = 0, où = -1, pireV = 0, oùV = -1;
+    for (let i = 0; i < u.length; i++) {
+      if (u[i].px === 0) surPlace++;
+      if (i && u[i-1].px > 0.5) {
+        const b = u[i].px / u[i-1].px;
+        if (b > pire) { pire = b; où = i; }
+        const r = (u[i].px / u[i].dt) / (u[i-1].px / u[i-1].dt);
+        if (r > pireV) { pireV = r; oùV = i; }
+      }
+    }
+    const dit = j => (j > 0 ? `${u[j-1].px.toFixed(2)} px en ${u[j-1].dt.toFixed(1)} ms puis ${u[j].px.toFixed(2)} px en ${u[j].dt.toFixed(1)} ms` : "");
+    return { juges: u.length, surPlace, pire, pireV, detail: dit(où), detailV: dit(oùV) };
+  };
+  const dts = [];
+  for (let i = 1; i < des.length; i++) dts.push(des[i].t - des[i-1].t);
+  const bons = dts.filter(v => v > 0 && v <= 200);
+  return JSON.stringify({
+    images: des.length, pas: cor.length,
+    ips: bons.length * 1000 / bons.reduce((a,b)=>a+b,0),
+    pireImage: Math.max(...bons),
+    apres: serie(e => e),
+    avant: serie(e => par.get(e.pas) || null),
+  });
+})()"""
+
+async def tressaut(ralenti, coups):
+    s, ws, proc = await ouvrir(URL_JEU, densite=2, ralenti=ralenti)
+    try:
+        await s.js("localStorage.clear(); 1", attendre=False)
+        await s.cmd("Page.navigate", url=URL_JEU); await asyncio.sleep(3)
+        await s.js("BANC.partie()")
+        await s.js("BANC.scene(7.5)")
+        b = json.loads(await s.js("JSON.stringify(BOITE)", attendre=False))
+        x, y = b["w"] * 0.5, b["h"] * 0.42
+        print(f"\n=== LE TRESSAUT · processeur ralenti ×{ralenti} · densité 2 · {coups} lancers ===")
+        print(f"{'lancer':6} {'images':>7} {'images/s':>9} {'pire':>8}  "
+              f"{'AVANT : sur place/images, ×brut, ×vitesse':>42}  {'APRÈS':>34}")
+        for i in range(coups):
+            await s.js("BANC.monTour()")
+            await s.js(f"BANC.pose({x}, {y}, 1.4)")
+            await s.js("MESURE.remise(); 1", attendre=False)
+            await s.js(f"BANC.lancer({x}, {y})")
+            await s.js("dors(3000)")
+            r = json.loads(await s.js(TRESSAUT, attendre=False))
+            a, p = r["avant"], r["apres"]
+            print(f"{i+1:6} {r['images']:7d} {r['ips']:9.1f} {r['pireImage']:6.1f}ms  "
+                  f"{a['surPlace']:4d}/{a['juges']:<4d} ×{a['pire']:5.2f} ×{a['pireV']:5.2f}  "
+                  f"{p['surPlace']:4d}/{p['juges']:<4d} ×{p['pire']:5.2f} ×{p['pireV']:5.2f}")
+            print(f"       pire rapport brut APRÈS : {p['detail']}")
+            await asyncio.sleep(1.2)
+    finally:
+        await ws.close(); proc.terminate()
+
+# ---------- les lancers concurrents, dans un onglet VISIBLE ----------
+# `banc-concurrents.html` fait rejouer trois clients en parallèle : il lui
+# faut donc une vraie boucle d'images. Dans un onglet masqué,
+# `requestAnimationFrame` gèle et les rejeux n'aboutissent pas — on lit
+# alors des échecs qui n'en sont pas. D'où ce mode, qui l'ouvre dans
+# l'onglet visible du pilote.
+#
+#   python3 banc-chrome.py concurrents              # sur la base du banc
+#   python3 banc-chrome.py concurrents app-l1.js    # un autre jeu compilé
+URL_CONCURRENTS = "http://localhost:8765/banc-concurrents.html?auto=banc"
+
+async def concurrents(app=None):
+    url = URL_CONCURRENTS + (f"&app={app}" if app else "")
+    s, ws, proc = await ouvrir(url, densite=1, ralenti=1,
+                               largeur=1200, hauteur=900)
+    try:
+        for _ in range(240):
+            fini = await s.js("!!(window.RESULTATS && window.RESULTATS.fini)", attendre=False)
+            if fini: break
+            await asyncio.sleep(2)
+        r = json.loads(await s.js("JSON.stringify(window.RESULTATS || {})", attendre=False))
+        cas = r.get("cas", [])
+        bons = sum(1 for c in cas if c.get("reussi"))
+        print(f"\n=== LES LANCERS CONCURRENTS · base du banc · {app or 'app.js'} ===")
+        for c in cas:
+            print(f"  {'✓' if c.get('reussi') else '✗'} {c.get('cas', '?')}")
+            if not c.get("reussi"):
+                for v in c.get("verdicts", []) or []:
+                    if not v.get("ok"): print(f"      — {v.get('quoi', v)}")
+                if c.get("erreur"): print(f"      — {c['erreur'][:300]}")
+        print(f"\n{bons} cas sur {len(cas)} réussis.")
+        return 0 if cas and bons == len(cas) else 1
+    finally:
+        await ws.close(); proc.terminate()
+
 # ---------- la même mesure sur le PROTOTYPE --------------------------
 URL_PROTO = "http://localhost:8765/maquette-lancer-donnee.html#donnee2"
 SONDE = """window.__ips = { t: [], on: false };
@@ -241,9 +363,14 @@ async def relever(sortie="proto-releve.json"):
 
 if __name__ == "__main__":
     quoi = sys.argv[1] if len(sys.argv) > 1 else "mesure"
-    ralenti = int(sys.argv[2]) if len(sys.argv) > 2 else 4
-    coups = int(sys.argv[3]) if len(sys.argv) > 3 else 6
+    chiffre = lambda i, d: int(sys.argv[i]) if len(sys.argv) > i and sys.argv[i].isdigit() else d
+    ralenti = chiffre(2, 4)
+    coups = chiffre(3, 6)
     if quoi == "releve":
         asyncio.run(relever(sys.argv[2] if len(sys.argv) > 2 else "proto-releve.json"))
+    elif quoi == "tressaut":
+        asyncio.run(tressaut(ralenti, coups))
+    elif quoi == "concurrents":
+        sys.exit(asyncio.run(concurrents(sys.argv[2] if len(sys.argv) > 2 else None)) or 0)
     else:
         asyncio.run((mesurer_proto if quoi == "prototype" else mesurer_jeu)(ralenti, coups))

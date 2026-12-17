@@ -151,10 +151,17 @@ if (ROLE) {
     for (let i = 0; i < 6; i++) { const b = bouton("ALLEZ, ON JOUE") || bouton("SUIVANT"); if (!b) break; b.click(); await attendre(150); }
   };
   // Le lancer automatique du tour en cours, avec un hasard fixé : deux
-  // exécutions du banc donnent les mêmes lancers.
+  // exécutions du banc donnent les mêmes lancers. Un NOMBRE fixe tous les
+  // tirages à la même valeur ; une SUITE les sert dans l'ordre, puis
+  // répète le dernier. Depuis le lot 7, le lancer automatique tire son
+  // point de chute dans la zone légale puis sa dispersion : quatre
+  // tirages, et il faut pouvoir les distinguer pour construire un
+  // cochonnet hors zone.
   BANC.lancer = hasard => {
     const vrai = Math.random;
-    Math.random = () => hasard;
+    const suite = Array.isArray(hasard) ? hasard : null;
+    let i = 0;
+    Math.random = suite ? () => suite[Math.min(i++, suite.length - 1)] : () => hasard;
     try { return BANC.lancerAuto ? BANC.lancerAuto() : "ce jeu n'a pas le crochet du banc"; }
     finally { Math.random = vrai; }
   };
@@ -293,9 +300,16 @@ if (!ROLE) {
   const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // Le hasard du lancer automatique, fixé : deux exécutions du banc
-  // donnent les mêmes lancers. Le cochonnet tombe à 9 m (0,30 : en jeu) ou
-  // à 10,5 m (0,45 : trop loin, à relancer) ; les deux boules rivales à
-  // 9,1 m et 9,4 m — deux lancers différents, de durées voisines (2,8 s).
+  // donnent les mêmes lancers. Les deux boules rivales partent à 9,1 m et
+  // 9,4 m — deux lancers différents, de durées voisines (2,8 s).
+  //
+  // LE COCHONNET, depuis le lot 7. Le lancer automatique tire son point de
+  // chute DANS LA ZONE LÉGALE (`cibleAuHasard`), puis sa dispersion : un
+  // hasard constant donne donc toujours un cochonnet valable, entre 6,1 et
+  // 9,8 m selon la valeur. Pour en rater un, il faut une SUITE de tirages :
+  // [x, distance, rayon de dispersion, angle de dispersion]. 0,30 pose le
+  // cochonnet à 7,5 m (en jeu) ; [0,5 · 1 · 1 · 0,25] vise les 10 m et
+  // pousse la dispersion droit devant — il s'arrête à 10,7 m, à relancer.
   const BOULES = { a: 0.40, b: 0.44 };
   const HASARD_COCHONNET = [0.30, 0.34, 0.26];
   const CAS = [
@@ -317,7 +331,7 @@ if (!ROLE) {
     // Le cochonnet, lancé par deux appareils : le gagnant le met en jeu…
     { nom: "Cochonnet : le gagnant le met en jeu",       premier: "a", latences: { a: 800, b: 50 }, cochonnet: { a: 0.45, b: 0.30 }, attendu: "cochonnet" },
     // … ou le rate, alors que le perdant l'avait réussi : il faut relancer.
-    { nom: "Cochonnet : le gagnant le rate, on relance", premier: "a", latences: { a: 3500, b: 50 }, cochonnet: { a: 0.30, b: 0.45 }, attendu: "relance" },
+    { nom: "Cochonnet : le gagnant le rate, on relance", premier: "a", latences: { a: 3500, b: 50 }, cochonnet: { a: 0.30, b: [0.5, 1, 1, 0.25] }, attendu: "relance" },
   ];
 
   async function jusqua(test, max, pas = 60) {

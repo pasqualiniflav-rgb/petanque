@@ -112,6 +112,34 @@ montre aussi.
 à 30 images par seconde. Depuis le lot 6 ter la physique avance du temps
 écoulé, pas d'une image : c'est l'épreuve qui le prouve.
 
+**Le premier `banc-chrome.py` d'une session est à jeter.** Il paie le
+démarrage à froid de Chrome et montre des pires images de 90 à 180 ms qui
+ne se reproduisent pas. Pour comparer deux versions, les mesurer toutes
+les deux EN SECONDE POSITION, ou jeter la première exécution — sans quoi
+on lit une régression qui n'existe pas (lot 7, livraison 1).
+
+## Le tressaut : le dessin image par image (`banc-chrome.py tressaut`)
+
+Depuis le lot 7, chaque image dessine les corps ENTRE le pas de physique
+précédent et le pas courant (`corpsDessines`). Ce mode-ci le prouve avec
+la vraie boucle d'images : il rejoue des lancers et relève, image par
+image, la position DESSINÉE de la boule. Un seul lancer donne les deux
+séries — le dessin d'aujourd'hui (`MESURE.dessinReleve`) et celui d'avant,
+reconstitué exactement (à l'image qui a joué N pas, l'ancien dessin
+montrait le pas N, que donne `MESURE.corpsReleve`).
+
+```bash
+python3 banc-chrome.py tressaut 1 3
+```
+
+Il donne, pour chaque série, le nombre d'images où la boule reste SUR
+PLACE et deux rapports d'une image à la précédente : le **brut** (celui de
+l'ordre de mission) et celui des **vitesses**, en pixels par milliseconde.
+C'est le second qui juge vraiment : une image deux fois plus longue doit
+avancer deux fois plus, ce n'est pas un tressaut. Quand Chrome livre une
+image de 3 ms à côté d'une de 17 ms, le rapport brut monte à 5 alors que
+la vitesse, elle, ne bouge pas de 6 %.
+
 ## Relever le prototype image par image (lot 6 ter)
 
 Depuis le lot 6 ter, la physique du roulé et des chocs n'est plus calibrée
@@ -166,6 +194,27 @@ regarde. A et B lancent la même boule à 50 ms d'écart ; à la fin, les trois
 écrans et la base doivent détenir le même état. Le tableau donne le verdict
 de chaque cas, le journal donne **l'ordre d'arrivée à la base**.
 `window.RESULTATS` contient tout, pour un pilote.
+
+**Le lancer par script, c'est celui-ci** — les trois cadres ont besoin
+d'une vraie boucle d'images, et un onglet masqué la gèle :
+
+```bash
+python3 banc-chrome.py concurrents
+```
+
+Il ouvre la page dans l'onglet VISIBLE du pilote, attend la fin et imprime
+les neuf verdicts ; il sort en erreur si l'un manque. `banc-chrome.py
+concurrents app-xxx.js` fait tourner le même banc sur un autre jeu
+compilé — c'est ainsi qu'on compare deux versions sur les mêmes cas. Ne
+pas le piloter depuis un panneau de navigateur qui se masque : on y lit
+des échecs qui n'en sont pas (« les écrans ne se sont pas accordés »).
+
+Le hasard des lancers automatiques est fixé par `BANC.lancer(hasard)` :
+un NOMBRE fixe tous les tirages à la même valeur, une SUITE les sert dans
+l'ordre. Depuis le lot 7, le lancer automatique tire son point de chute
+dans la zone légale puis sa dispersion — quatre tirages —, et un hasard
+constant donne toujours un cochonnet valable : c'est la suite qui permet
+d'en construire un hors zone.
 
 - La base du banc vit dans la page du pilote. Elle sert les requêtes dans
   l'ordre où elles arrivent, refuse une écriture conditionnelle sur une
@@ -225,9 +274,12 @@ npx esbuild tests/empreinte.js --bundle --platform=node --alias:react=./tests/re
 tour et non sur `rev` : une écriture qui ne joue rien (joueur qui rejoint,
 tournée proposée, réglage changé) ne remet pas le chronomètre à zéro. Il
 vérifie aussi ce que le chronomètre lance à l'échéance : la visée de
-l'instant quand une cible est posée (cible et concentration du moment), le
-hasard d'avant sinon — et que le corps qui part tombe bien dans l'ellipse
-de cette concentration.
+l'instant quand une cible est posée (cible et concentration du moment) —
+et que le corps qui part tombe bien dans l'ellipse de cette concentration.
+Sans cible posée, depuis le lot 7, le point de chute est TIRÉ AU HASARD
+dans la zone légale (`cibleAuHasard`) : le banc vérifie les bornes,
+l'uniformité sur 20 000 tirages, et que le cochonnet s'arrête bien entre
+6 et 10 m — la zone légale porte sur son point d'ARRÊT, pas sur sa chute.
 
 ```bash
 npx esbuild tests/chrono.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/chrono.cjs && node /tmp/chrono.cjs
@@ -260,6 +312,25 @@ par coup reste imperceptible. Il tourne en **deux minutes environ** : les
 ```bash
 npx esbuild tests/bots.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/bots.cjs && node /tmp/bots.cjs
 ```
+
+`tests/entredeuxpas.js` rejoue la boucle du jeu hors navigateur —
+accumulateur, quatre pas au plus, relevé du pas N−1, dessin au prorata —
+à plusieurs cadences d'écran (60,00 Hz, 60,10 Hz, 120 Hz, 30 images/s)
+avec une gigue d'une milliseconde. Il vérifie que la physique ne bouge pas
+d'un bit avec ou sans interpolation, qu'aucune image ne laisse la boule
+sur place, qu'aucune n'avance de plus de 1,5 fois la précédente, que le
+tampon (qui évite d'allouer) rend le même dessin que le chemin simple, et
+que la position dessinée est celle de l'instant **t − 1/60 s** — le retard
+d'un pas, constant, qui rend le mouvement lisse.
+
+```bash
+npx esbuild tests/entredeuxpas.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/edp.cjs && node /tmp/edp.cjs
+```
+
+À 60,00 Hz pile, l'accumulateur reste collé à zéro et le défaut ne se
+montre pas : c'est dès que l'écran n'est PAS à 1/60 s qu'il apparaît —
+60,10 Hz, et surtout les 120 Hz d'un iPhone Pro, où une image sur deux
+restait sur place.
 
 `tests/mortes.js` vérifie qu'une boule sortie garde sa vitesse, roule sans
 toucher personne jusqu'à la planche hors-jeu, reste enregistrée avec

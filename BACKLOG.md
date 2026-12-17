@@ -824,7 +824,9 @@ Au passage : la section « Les terrains » de l'écran d'aide parlait encore de 
 | La fronde et la vue du dessus sont parties | `grep -i fronde` et `grep dessus` sur `App.jsx` et `vuejoueur.js` : plus une référence au code ni aux réglages, seulement les mots français « au-dessus ». `App.jsx` passe de **5 621 à 4 626 lignes** |
 | Une partie ancienne qui les avait choisies se charge et se joue | `petanque.lancer = "fronde"` et `petanque.vue = "dessus"` posés dans le `localStorage`, puis rechargement : le jeu s'ouvre en vue joueur, à la donnée, et joue (cochonnet posé, relance d'un cochonnet trop loin, boule jouée). Les deux réglages restent dans le `localStorage`, simplement ignorés — rien dans l'état partagé ne les a jamais portés |
 | Mêmes résultats de lancer, au bit près | banc neuf `tests/empreinte.js` : **72 lancers** (quatre coups × six distances × trois écarts latéraux) rejoués pas à pas sur un tapis de trois corps, plus les tirages de dispersion ; toutes les positions finales imprimées en hexadécimal. **Fichier identique avant et après** (`d079684cb955f7c89b351641320b0b05`) |
-| Les bancs passent | **neuf bancs Node** (chrono, pause, figures, mortes, donnée, visée, concurrents, empreinte, bots) : tout passe. `banc-concurrents.html` sur la base du banc : **huit cas sur huit réussis** |
+| Les bancs passent | **neuf bancs Node** (chrono, pause, figures, mortes, donnée, visée, concurrents, empreinte, bots) : tout passe. `banc-concurrents.html` : voir la correction ci-dessous |
+
+> **Correction (livraison 2).** J'avais écrit ici « `banc-concurrents.html` : huit cas sur huit réussis ». **C'était faux : le banc a neuf cas**, et le neuvième — « Cochonnet : le gagnant le rate, on relance » — **échouait**. Je l'avais lancé depuis le panneau du navigateur, qui se masque entre deux appels et gèle `requestAnimationFrame` : la page n'avait affiché que huit verdicts, et j'ai pris ce compte pour un total. La cause réelle est dans la livraison 1 : le lancer automatique visait la zone de chute du coup, donc le cochonnet automatique tombait TOUJOURS dans la zone légale, et le cas ne pouvait plus se produire. Vérifié depuis, à l'identique : **6135f9f fait 9 sur 9**, la livraison 1 fait **8 sur 9**. Corrigé à la livraison 2 (nouveau levier du banc), qui refait **9 sur 9**. Le banc se pilote maintenant par `banc-chrome.py concurrents`, dans un onglet visible — plus de faux échecs.
 | Le poids | `app.js` passe de **157 320 à 136 575 octets** (−13,2 %) |
 | La fluidité n'a pas bougé | `banc-chrome.py mesure 4 6` (processeur ralenti ×4, densité 2, six coups), avant et après dans la même session. **Après** : vol 60,3 à 61,6 i/s, pire image 18,7 à 40,4 ms ; retour 59,8 à 60,2 i/s, pire 19,9 à 29,8 ms. **Avant (6135f9f)** : vol 59,4 à 61,8 i/s, pire 18,6 à 37,8 ms ; retour 59,1 à 60,1 i/s, pire 18,2 à 33,8 ms. Les parts `traces` (0,05 ms/image) et `fusion` ont disparu du relevé : le calque de traces 2D était peint à chaque image **même en vue joueur**, qui ne le lisait pas |
 
@@ -835,6 +837,59 @@ Au passage : la section « Les terrains » de l'écran d'aide parlait encore de 
 - **Le « lancer tout seul » du chronomètre est devenu bien meilleur qu'avant.** Un angle et une force tirés au hasard envoyaient la boule n'importe où ; la zone de chute du coup, même à main libre, la pose à quelques dizaines de centimètres du cochonnet. Un joueur qui laisse filer le temps est donc moins puni. Si ce n'est pas voulu, deux pistes : un `s` bien plus grand (la dispersion est linéaire en `s`), ou un point de chute tiré au hasard dans la zone légale.
 - **Le relevé des parts du dessin (`?mesure`) compare le dernier coup des six**, et ce coup est tiré au hasard : les moyennes `sol`, `boules`, `dessin` d'une exécution à l'autre ne sont pas strictement comparables. Pour le coût par couche demandé par la mission (livraisons 3 et 4), il faudra fixer le coup mesuré.
 - **`node_modules/`, `package.json` et `package-lock.json`** (créés par le `npm install` de BUILD.md) sont ajoutés au `.gitignore`. Le dépôt n'avait pas de manifeste et BUILD.md donne la commande d'installation à la main : rien n'est perdu, mais c'est un choix, à dire si tu préfères versionner le manifeste.
+
+## 🎞 Lot 7 — livraison 2 : le dessin entre deux pas *(mission-lancer-donnee.md)*
+
+Deuxième des cinq livraisons, dans le rendu 2D actuel : la boucle fournit désormais les positions **interpolées**, pour que la couche 3D (livraison 4) les reprenne telles quelles. Avec, en préalable, la correction de l'écart n° 1 de la livraison 1.
+
+### 0. Écart 1 corrigé : le point de chute tiré au hasard
+
+Sans cible posée, le chronomètre ne vise plus la zone de chute du coup : il **tire un point de chute au hasard dans la zone légale** (`cibleAuHasard`), main libre (s = 1,7). La boule part vraiment n'importe où, comme au temps de la fronde.
+
+- **Boule** : uniforme sur toute l'aire où une cible peut être POSÉE — les bornes de `viser` : un rayon de boule plus 4 px des lignes de côté, au moins un mètre devant le cercle, jusqu'à la ligne de fond.
+- **Cochonnet** : la zone légale porte sur son point d'**ARRÊT** (6 à 10 m). On tire donc le point d'arrêt voulu, et `chutePour` donne la chute qui l'y amène — **sur la même direction**. Premier jet corrigé : convertir la seule composante en profondeur puis décaler latéralement allongeait le lancer de 17 cm au bord du terrain, et 1,9 % des cochonnets sortaient de la zone.
+- Vaut aussi pour le lancer d'un absent par un autre appareil et pour `window.BANC.lancerAuto()`.
+
+### 1. Le dessin entre deux pas
+
+La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe jamais juste. Tant que chaque image dessinait le **dernier pas joué**, une image qui n'en jouait aucun laissait la boule sur place, et la suivante, qui en jouait deux, la faisait sauter.
+
+- Chaque image dessine les corps **entre le pas précédent et le pas courant**, au prorata de `accu / PAS_PHYS` (`corpsDessines`). Le pas N−1 est relevé juste avant chaque `stepPhysics` (`releverCorps`).
+- **Le compte tombe juste** : après les pas d'une image, le temps de physique vaut N·P et l'accumulateur t − N·P ; dessiner entre N−1 et N à ce prorata revient à dessiner l'instant (N−1)·P + (t − N·P) = **t − P**. Le dessin accuse donc un pas de retard (16,7 ms), *toujours le même* — et c'est ce retard constant qui le rend lisse.
+- **La caméra suit cette position dessinée**, pas celle du dernier pas : `avancerCamera` reçoit les mêmes corps que le dessin.
+- Vaut pour **le lanceur et pour la réplique** (les deux boucles de physique), et pour les ombres, qui se dessinent à partir des mêmes corps.
+- **La physique n'a rien vu** : mêmes pas, même suite, même résultat au bit près. `corpsDessines` ne rend que des copies, jamais rendues au moteur.
+- **Deux bouts assumés** : avant 1/60 s de vol, l'instant t − P est antérieur au lancer — la boule est dessinée à la main, comme avant ; à l'arrêt, on montre le **tapis exact** et non l'instant t − P, pour que ce qui est à l'écran soit ce qui sera publié.
+- `MESURE.dessine` relève, image par image, la position dessinée — le pendant de `MESURE.corps`, qui relève la physique pas par pas.
+
+### Preuves de la livraison 2
+
+| Ce qui devait être prouvé | Résultat |
+| --- | --- |
+| **La boule ne tressaute plus**, vraie boucle d'images | banc neuf `banc-chrome.py tressaut`. Un seul lancer donne les deux séries : le dessin d'aujourd'hui, et celui d'avant reconstitué exactement (à l'image qui a joué N pas, l'ancien montrait le pas N). Sur 7 lancers de ~200 images : **AVANT, 9 à 51 images restent sur place** (4 à 23 %, le plus souvent une sur cinq), rapport brut jusqu'à ×4, rapport des vitesses jusqu'à ×11,3. **APRÈS : 0 image sur place, toujours**, rapport des vitesses **×1,02 à ×1,18** |
+| … et hors navigateur, à plusieurs cadences | `tests/entredeuxpas.js` rejoue la boucle du jeu à 60,00 Hz, 60,10 Hz, 120 Hz et 30 images/s, gigue 1 à 2 ms. **0 image sur place, pire rapport ×1,03 à ×1,12** dans les cinq cas. Sans interpolation : 2 images sur place à 60,10 Hz, et **170 sur 341 à 120 Hz** — une sur deux |
+| Le dessin est bien le temps réel retardé d'un pas | même banc, contre la table dense des pas : **1,2 × 10⁻¹² px** d'écart, aux cinq cadences |
+| La physique ne change pas | même banc : même nombre de pas et même point d'arrêt **au bit près** avec et sans interpolation, aux cinq cadences. Et `tests/empreinte.js` : fichier identique (`d079684cb955f7c89b351641320b0b05`) |
+| Le tampon ne change pas le dessin | le chemin du jeu (qui n'alloue rien) et le chemin simple donnent **le même dessin au bit près**, aux cinq cadences |
+| Le tirage au hasard du chronomètre | `tests/chrono.js` : 20 000 tirages de boule tous dans la zone légale et uniformes (moyenne à 0,8 % du centre, couverture 99,9 %) ; 2 000 cochonnets tous entre 6 et 10 m à 2 cm près, couvrant les 4 m. Médiane de la distance au cochonnet d'un lancer complet : **6,86 m** — la boule part vraiment n'importe où |
+| Le coût | `entre-deux-pas` est une part du compteur `?mesure` : **0,03 ms par image en moyenne, 1,7 ms au pire** (processeur ralenti ×4) |
+| Rien d'autre n'a cassé | **dix bancs Node** (chrono, pause, figures, mortes, donnée, visée, concurrents, empreinte, entre-deux-pas, bots) : tout passe. `banc-chrome.py concurrents` : **neuf cas sur neuf** |
+| Et le cas que la livraison 1 avait cassé | voir la correction plus haut. Le neuvième cas de `banc-concurrents.html` — le gagnant rate le cochonnet, on relance — ne pouvait plus se produire depuis la livraison 1. **6135f9f : 9/9 · livraison 1 : 8/9 · livraison 2 : 9/9**, mesuré à l'identique avec `banc-chrome.py concurrents app-xxx.js` |
+
+### Décisions prises en route
+
+- **Le banc des concurrents se pilote maintenant** (`banc-chrome.py concurrents`, et `concurrents app-xxx.js` pour un autre jeu compilé). Lancé depuis le panneau du navigateur, il se masque entre deux appels, `requestAnimationFrame` gèle, les rejeux n'aboutissent pas — et il rend des échecs qui n'en sont pas (« les écrans ne se sont pas accordés »). C'est ce qui m'avait fait rapporter un faux « huit sur huit » à la livraison 1.
+- **Le levier du banc des concurrents devient une SUITE de tirages.** Il fixait `Math.random` à une constante ; depuis le lot 7, le lancer automatique tire d'abord son point de chute dans la zone légale, puis sa dispersion — quatre tirages, et un hasard constant donne toujours un cochonnet valable (entre 6,1 et 9,8 m selon la valeur). Le cas « le gagnant rate le cochonnet » demande donc `[0,5 · 1 · 1 · 0,25]` : viser les 10 m et pousser la dispersion droit devant, pour un arrêt à 10,7 m.
+- **Rien ne s'alloue en régime.** Le premier jet allouait un objet par corps et par pas : 0,05 ms par image en moyenne, mais **jusqu'à 3 ms quand le ramasse-miettes passait** — sur un budget de 16,7 ms, et avant même que la couche 3D soit là. `releverCorps` et `corpsDessines` prennent maintenant un tampon que la boucle garde d'une image à l'autre, et un corps qui n'a pas bougé entre les deux pas est rendu tel quel, sans copie. Coût retombé à 0,03 / 1,7 ms.
+- **Le rapport des vitesses, pas le rapport brut.** L'ordre de mission demande « aucune image qui avance de plus de 1,5 fois l'image d'avant ». Avec la vraie boucle d'images, Chrome livre régulièrement une image de 3 ms à côté d'une de 17 ms : la boule avance alors 5 fois plus, et c'est JUSTE — une image plus longue doit avancer plus. Le banc donne donc les deux rapports, et c'est celui des **vitesses** (px par milliseconde) qui juge la régularité. Sur un écran régulier, les deux coïncident.
+- **À 60,00 Hz pile, le défaut ne se montre pas** dans le banc hors navigateur : l'accumulateur reste collé à zéro et chaque image joue son pas. Il se montre dès que l'écran n'est PAS à 1/60 s — et aucun ne l'est. C'est pourquoi la mesure qui compte est celle de la vraie boucle d'images (`banc-chrome.py tressaut`), où Chrome tourne à 59,2–60,3 i/s et où **une image sur cinq** restait sur place.
+- **Les marques au sol restent posées à la position de la physique** (`apresPas` : trous, sillons, départ de la poussière). Ce sont des traces fixes sur le sable, pas des corps en mouvement : les poser à l'instant t − P les décalerait de 16,7 ms de vol par rapport au point réel de l'impact. Seuls les corps dessinés et la caméra sont interpolés — et les ombres, qui se calculent à partir des corps dessinés.
+
+### À trancher avec Flavio
+
+- **Le retard d'un pas (16,7 ms) est assumé** : c'est lui qui rend le mouvement lisse, et c'est la contrepartie d'une physique à pas fixe qu'on ne veut pas changer. L'autre voie serait d'extrapoler (dessiner t, pas t − P), ce qui supprime le retard mais invente une position qui peut se révéler fausse au pas suivant — un sursaut au moindre choc. Non retenu sans ton avis.
+- **Un cochonnet automatique est maintenant valable neuf fois sur dix** (7,5 % de relances, dues à la seule dispersion de la main libre). Avant le lot 7, un angle et une force tirés au hasard le mettaient hors zone bien plus souvent. C'est la conséquence directe de « tirer dans la zone légale » : la zone légale du cochonnet porte sur son point d'ARRÊT, et on vise ce point. Si tu veux qu'il soit raté plus souvent, il faut tirer la distance d'arrêt plus large que la zone (par exemple 5 à 11 m) et laisser la règle trancher.
+- **La comparaison « courbes superposées à celles du prototype »** de l'ordre de mission n'est pas faite : le prototype n'a pas de pas fixe (il avance du temps réel exact), donc sa courbe EST le temps réel. Ce qui est prouvé ici est plus fort et plus direct : notre dessin vaut l'instant **t − 1/60 s** à 10⁻¹² px près, c'est-à-dire la même courbe que le prototype, décalée d'un pas. Dis-moi si tu veux quand même le relevé côte à côte.
 
 ## 🏆 v2 — Compétitif (« chess.com de la pétanque »)
 
