@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Couche 3D : rendu de référence</title>
+<style>html,body{margin:0;background:#a9d8ee} canvas{display:block;width:390px;height:844px;transform:scaleX(-1)}</style></head>
+<body>
+<!-- Construire d'abord : npm i three esbuild && npx esbuild sol3d.js --bundle --format=iife --outfile=sol3d.bundle.js -->
+<canvas id="scene"></canvas>
+<script src="sol3d.bundle.js"></script>
+<script>
+  // Affiche l'un des cinq états de la planche M2 : rendu.html#1_repos, #2_posee, #3_vol, #4_arrivee, #5_plombee
+  fetch('etats-m2.json').then(r => r.json()).then(E => {
+    const voir = () => { const e = E[location.hash.slice(1) || '1_repos']; if (e) window.rendre(e); };
+    const attendre = () => window.pret ? voir() : setTimeout(attendre, 200);
+    addEventListener('hashchange', voir); attendre();
+  });
+</script>
+</body></html>

@@ -303,33 +303,64 @@ Essai de Flavio sur iPhone, vidéo du 16 décembre.
 | La place est vide après une relance | mène jouée, puis cochonnet trop loin et relance : aucune réplique, aucune boule de la mène précédente ; vérifié aussi avec deux clients, avec capture |
 | Rien d'autre n'a cassé | les onze bancs passent |
 
-## Lot 7 : le décor enrichi
+## Lot 7 : la fronde et la vue du dessus s'en vont ; le décor enrichi ; le terrain en 3D
 
-Décidé le 15 décembre 2026 au soir. Flavio a essayé au téléphone les quatre sols et décors de `maquette-sols.html` et retient le **décor enrichi**.
+Réécrit le 16 décembre 2026 à 22 h 30 (il remplace la version du 15 décembre au soir, qui posait le gravier A en WebGL). Trois décisions de Flavio :
 
-But : la vue joueur prend le sol et le décor « Décor enrichi » de la maquette, à la place de ceux du prototype. À faire une fois le lot 6 poussé et essayé au téléphone.
+- 16 décembre (cadrage-accueil.md, perimetre-v1.md) : la fronde et la vue du dessus sortent de la v1 dès que le lancer est validé.
+- 15 décembre au soir : le **décor enrichi** de `maquette-sols.html`.
+- 16 décembre au soir : **le terrain en 3D, « sol peint »** (planches M et M2 du canevas), dans la v1. Le décor et Marius restent dessinés en F ; le sol, les boules, la cible et les ombres passent en 3D avec Three.js.
+- 16 décembre, 23 h : **les boules de la planche N3** : moitié couleur de l'équipe, moitié acier qui reflète le ciel et le sable, horizon très doux, stries, reflet blanc, fin trait bleu nuit.
 
-Référence : `maquette-sols.html`, réglage « Décor enrichi » (bouton « Sol » de la barre du haut). Le code à reprendre s'y trouve : `GRAVIERS.A`, `tuileGravier`, `solContinu`, `solEllipse`, `DECOR_F` et `collinesF` (collines, cyprès), `DECOR_R`, `dessinerDecorRiche`, `muretRiche`, et la mise en cache du fond (`FOND`, dans `render`).
+À faire une fois le lot 6 quinquies poussé et le lancer validé au téléphone par Flavio. De préférence dans une nouvelle session Claude Code.
 
-1. **Le sol** : le gravier A sur toute la place, pas seulement sur le terrain. C'est une tuile de 4 × 4 m peinte une fois, vue de dessus, puis posée en perspective par bandes. L'aire de jeu est un peu plus lisse, comme ratissée. Lumière : l'ombre douce d'un platane hors champ, à gauche, et une brume légère au loin. Les lignes et le cercle de lancer en pointillé crème, comme dans la maquette.
-2. **Le décor** : ciel dégradé, nuages, trois rangs de collines, champs de lavande, herbe, oliviers, cyprès ombrés, et un muret de pierres sèches au bout de la place, qui fait la transition entre le gravier et la prairie.
-3. **Rien d'autre ne bouge** : caméra, terrain, geste, cible et cercle, physique, boules, figures, interface. Les boules et le personnage aux couleurs de F viendront avec la refonte F de l'écran de jeu (planche K).
-4. La vue du dessus, encore en réglage, ne change pas.
-5. Les couleurs du sol et du décor sont rangées dans un fichier à part (par exemple `sols.js`), pas en dur dans `vuejoueur.js`.
-6. Le décor reste en cache tant que la caméra ne bouge pas.
-7. Un compteur discret, affiché seulement avec `?mesure` dans l'adresse : images par seconde et pire image sur les 2 dernières secondes.
+Références, à poser dans le dépôt sous `reference/sol3d/` (archive `sol3d-reference.zip` fournie par Flavio) :
 
-Fluidité. Mesure faite par Flavio sur iPhone 16e, avec la maquette en décor enrichi : 57 images par seconde (pire image 20 ms) pendant le zoom, 49 (26 ms) pendant le vol, 39 à 48 (29 à 37 ms) à l'arrivée. Le dessin du sol par bandes en canvas 2D ne tient donc pas l'objectif. **Poser le sol avec WebGL dès ce lot** : un plan texturé, avec la tuile de gravier répétée et ses mipmaps, dans un canvas WebGL placé sous le canvas 2D, avec la même caméra et la même projection. Le décor, l'ombre, la brume, le muret, les lignes, les boules et la visée restent dans le canvas 2D. Objectif sur iPhone : 60 images par seconde, pire image d'au plus 33 ms, au repos, pendant le zoom, pendant le vol et à l'arrivée. Ne pas baisser la qualité du gravier ou du décor sans le signaler.
+- `sol3d.js` : le code de la couche 3D qui a produit les écrans de référence. Sol peint, aire de jeu et lignes en pointillé crème, boules de N3 (matière peinte : couleur de l'équipe et acier qui reflète ciel et sable), cochonnet et son anneau, ombres de contact, ombre du platane hors champ, brume vers le muret, cible (anneau crème, fanion, cercle de précision), trous et sillons ;
+- `etats-m2.json` : les cinq moments de la planche (repos, main posée, vol, arrivée, plombée loin), avec la caméra et les corps ;
+- `planche/` : les cinq écrans assemblés (sol peint de M2, boules de N3), la référence visuelle ; `couche-3d/` : la couche 3D seule ;
+- `LISEZMOI.md` et `rendu.html`.
 
-Correction à reprendre de la maquette (version du 15 décembre au soir) : le gravier est découpé au contour de la place vu par la caméra (`cheminSol`), et non à partir d'une ligne d'écran. Sinon, une bande de terrain sans gravier apparaît dès que la caméra tourne (arrivée, lancer en biais).
+Pour le décor : `maquette-sols.html`, réglage « Décor enrichi » : `DECOR_F` et `collinesF`, `DECOR_R`, `dessinerDecorRiche`, `muretRiche`, et la mise en cache du fond (`FOND`).
+
+### 1. La fronde et la vue du dessus s'en vont
+
+Le lancer à la Donnée devient le seul lancer, la vue joueur la seule vue : le code, les réglages, le didacticiel de la fronde et les bancs qui ne servaient qu'à elles sont retirés. Une partie en cours chez un joueur qui avait choisi la fronde ou la vue du dessus continue normalement.
+
+### 2. Trois couches, une caméra
+
+- Derrière : le décor enrichi en canvas 2D (ciel, nuages, collines, lavande, herbe, oliviers, cyprès, muret). En cache tant que la caméra ne bouge pas.
+- Au milieu : la couche 3D, un canvas WebGL à fond transparent, dans un module à part (par exemple `sol3d.js`), pas dans `App.jsx`. Elle remplace le sol, les lignes, les boules et leurs ombres, la cible et le cercle de précision dessinés en 2D.
+- Devant : Marius en canvas 2D, la poussière, puis l'interface (plaque, boutons, médaillon) en HTML.
+- Les trois couches reçoivent à chaque image la même caméra : celle de `vuejoueur.js` (position, cible, focale `F0`, centre `CY`, zoom). Aucune caméra propre à la couche 3D.
+- Le canvas WebGL est retourné horizontalement (`transform: scaleX(-1)`) : une caméra Three.js qui regarde vers +z montre +x à gauche. C'est expliqué dans `LISEZMOI.md`.
+- Le sol 3D s'arrête au pied du muret (z = 16,72 m).
+- Ce qui ne change pas : caméra, geste, physique, règles, figures, interface. Marius reste la silhouette provisoire en F.
+- Three.js est ajouté au bundle existant (esbuild), pas chargé depuis un CDN.
+
+### 3. La fluidité
+
+Objectif sur iPhone : 60 images par seconde, pire image d'au plus 33 ms, au repos, pendant le zoom, pendant le vol et à l'arrivée. Le compteur `?mesure` donne le coût de chaque couche (décor, 3D, Marius). Les ombres portées (le platane) sont calculées une fois, pas à chaque image. Ne pas baisser la qualité du sol ou du décor sans le signaler.
+
+**Le dessin entre deux pas** (ajouté le 16 décembre, 23 h 10, après le cinquième essai : « le prototype est plus fluide »). Aujourd'hui, chaque image dessine la boule à la position du dernier pas de physique (1/60 s), alors que la caméra avance avec le temps réel. Comme l'intervalle entre deux images bouge d'une milliseconde ou deux, certaines images ne jouent aucun pas (la boule reste sur place) et la suivante en joue deux (elle saute). Pour une gigue de 1 ms, cela fait environ une image sur vingt pendant le vol : la boule tressaute, la caméra et le sol glissent. Le prototype n'a pas ce défaut, il avance du temps réel exact à chaque image.
+
+- Chaque image dessine les boules et le cochonnet entre le pas précédent et le pas courant, au prorata de ce qui reste dans l'accumulateur (`accu / PAS_PHYS`). La caméra suit cette position dessinée, pas celle du dernier pas.
+- La physique ne change pas : mêmes pas, même suite, même résultat au bit près. Seul le dessin est interpolé.
+- Vaut pour le lanceur, pour les autres appareils et pour la réplique, dans la couche 3D comme dans ce qui reste en 2D (traces, poussière, ombres).
 
 ### Preuves du lot 7
 
 | Ce qui doit être prouvé | Preuve |
 | --- | --- |
-| Le jeu ressemble à la maquette | captures 390 × 844 dans la situation de la planche K (cochonnet à 7,5 m, demi-portée), au repos, en zoom, en vol et à l'arrivée, côte à côte avec `maquette-sols.html` réglée sur « Décor enrichi » (boules et figures exceptées) |
-| Rien d'autre n'a changé | les bancs passent ; mêmes résultats de lancer qu'avant le lot |
-| Le coût est connu | tableau : images par seconde et pire image au repos, pendant le zoom et pendant le vol, dans Chrome avec le processeur ralenti ×4. La mesure sur iPhone est faite par Flavio avec `?mesure` |
+| La fronde et la vue du dessus sont parties | recherche dans le code et les réglages ; une partie ancienne qui les avait choisies se charge et se joue |
+| Le jeu ressemble aux planches M2 et N3 | les cinq moments de `etats-m2.json` rejoués dans le jeu, en 390 × 844 à densité 2, côte à côte avec `planche/` : boules, cochonnet, cible, lignes et pied du muret à moins de 3 px ; teinte moyenne du sol à moins de 5 % |
+| Les couches tombent l'une sur l'autre | au repos, en zoom, en vol et à l'arrivée : le cochonnet et les quatre coins du terrain projetés par la caméra 2D et rendus par la couche 3D, à moins de 1 px |
+| La fluidité est connue | tableau images par seconde et pire image par phase, avec le coût de chaque couche, dans Chrome avec le processeur ralenti ×4 ; puis l'essai de Flavio sur iPhone avec `?mesure` |
+| La boule ne tressaute plus | même lancer dans le prototype et dans le jeu, à 60 images par seconde avec une gigue de 1 ms entre images, puis à 30 : déplacement de la boule à l'écran image par image, hors chute et chocs ; aucune image où la boule reste sur place, aucune où elle avance de plus de 1,5 fois l'image d'avant ; courbes superposées à celles du prototype |
+| Le poids est connu | taille du fichier du jeu avant et après Three.js, et temps du premier chargement en 4G lente simulée |
+| Rien d'autre n'a cassé | les bancs passent ; mêmes résultats de lancer qu'avant le lot |
+
+Pour la suite : le terrain à lire (cadrage-terrain-aleatoire.md, dans la v1) dessinera ses cailloux et ses zones dans cette couche 3D.
 
 ## Lot 6 ter : le temps et le roulé du prototype
 
@@ -454,6 +485,8 @@ Deux écarts avec le prototype, qui n'a pas de réseau et ne fige jamais la cam�
 ## Lot 6 sexies : c'est Firebase qui dit qui a lancé le premier
 
 Ajouté le 16 décembre 2026, 23 h, à la vérification du lot 6 quinquies (ab3a477). Petit lot, à faire avant le lot 7.
+
+**Livré le 17 décembre 2026 (commits 91aab6f à 6135f9f), en ligne.** Écarts avec le texte ci-dessous : la place de la réservation est `petanque/lancers-<code>/<version>` et non hors de `petanque/`, parce que les règles de la base n'ouvrent que cette branche ; la preuve sur la vraie base a été faite dans Chrome, il reste Safari sur iPhone. Résultats dans BACKLOG.md.
 
 Le lot 6 quinquies est vérifié : onze bancs, plus aucune attente réseau dans le chemin du lancer, plus de rattrapage. Il reste un trou dans le départage de deux lancers concurrents.
 
