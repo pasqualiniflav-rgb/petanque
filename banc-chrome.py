@@ -148,6 +148,7 @@ async def captures(dossier="reference/decoupe/captures"):
         await s.cmd("Page.navigate", url=URL_CAPTURES); await asyncio.sleep(3)
         await s.js("(() => { let g = 1;"
                    " Math.random = () => { g = (g * 1103515245 + 12345) % 2147483648; return g / 2147483648; };"
+                   " window.__graine = n => { g = n; return n; };"
                    " return 1; })()", attendre=False)
 
         # 1. l'accueil, avec un nom saisi
@@ -181,6 +182,17 @@ async def captures(dossier="reference/decoupe/captures"):
             .find(x => (x.textContent || "").includes(t));
             for (let i = 0; i < 6; i++) { const b = bt("ALLEZ, ON JOUE") || bt("SUIVANT"); if (!b) break; b.click(); await dors(250); }
             return 1; })()""")
+        # LE BOT NE JOUE PAS PENDANT LES CAPTURES. Mesuré le 18 décembre :
+        # avec lui, deux passages sur le MÊME code donnent des écrans qui
+        # diffèrent jusqu'à 19,8 % de leurs pixels — il choisit son coup au
+        # hasard et pose ses boules ailleurs à chaque fois, et une référence
+        # qui bouge ne prouve rien. On lui retire son drapeau `bot` : il
+        # reste à table, avec ses boules, mais ne joue plus.
+        await s.js("""(async () => {
+            const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+            for (const p of st.players) if (p.bot) delete p.bot;
+            st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
+            BANC.base[cle] = JSON.stringify(st); await dors(4600); return 1; })()""")
         await s.js("BANC.brancher()")
         await s.js("BANC.scene(7.5)")
         await s.js("BANC.monTour()")
@@ -189,6 +201,7 @@ async def captures(dossier="reference/decoupe/captures"):
 
         await essayer("jeu-repos", lambda: s.js("dors(400)"))
         await essayer("jeu-main-posee", lambda: s.js(f"BANC.pose({x}, {y}, 1.4)"))
+        await s.js("__graine(31)", attendre=False)
         # le lâcher, puis on avance d'un nombre FIXE d'images : 12 pour le vol,
         # 60 pour l'arrivée. L'horloge avance de 1/60 s par image.
         await s.js(f'(async () => {{ ENVOI("pointerup", {x}, {y}); BANC.enVisee = false; return 1; }})()')

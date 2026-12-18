@@ -78,7 +78,40 @@ avec, pour chacune, son équipe, son lanceur et son drapeau `dead`.
 navigateur : `tests/empreinte.js` pour le lancer, `tests/empreinte-partie.js`
 pour le tour de jeu. C'est la raison d'être de ce second banc.
 
-## Les captures
+## Les captures : ce qu'elles prouvent, et ce qu'elles ne prouvent pas
+
+**C'est le constat le plus important de cette référence, et il contredit une
+hypothèse de la mission.** Celle-ci attendait « les captures, horloge figée :
+identiques au pixel ». Mesuré le 18 décembre, en relançant deux fois les
+captures **sur exactement le même code** : cinq écrans sur douze sont
+identiques à l'octet, les sept autres non — jusqu'à **18,6 % des pixels** qui
+diffèrent d'un passage à l'autre. Le détail chiffré est dans
+`captures-bruit.txt`, et se refait par
+`node src/outils/comparer-captures.mjs <dossierA> <dossierB>`.
+
+| Écran | Écart entre deux passages du même code | Ce qu'on peut en tirer |
+| --- | --- | --- |
+| `accueil`, `didacticiel`, `salon-2equipes`, `salon-3equipes`, `jeu-repos` | **0 %**, identiques à l'octet | Preuve au pixel près, à comparer strictement |
+| `tournee`, `jeu-plombee-loin`, `aide`, `fin` | 0,02 % à 0,4 % | Utilisables avec une tolérance ; au-delà de 1 %, c'est un vrai changement |
+| `jeu-main-posee`, `jeu-vol`, `jeu-arrivee` | 8 % à 19 % | **Ne prouvent rien au pixel.** Ce sont des repères pour l'œil |
+
+**La cause, cherchée et non supposée.** Ce n'est pas le réseau. Ce n'est pas
+le bot : le lui retirer fait tomber `fin` de 4,5 % à 0,4 %, mais laisse
+`jeu-arrivee` à 15 %. Ce n'est pas non plus le tirage du point de chute :
+ressemer le hasard avant le lâcher n'y change rien. C'est **l'amorti de la
+caméra**, qui s'intègre image par image : le nombre d'images livrées avant la
+capture varie d'une ou deux, la caméra n'est donc pas tout à fait au même
+endroit, et tout le terrain glisse de quelques pixels.
+
+**Ce qui le réglera.** La livraison 4 de la découpe donne à la boucle son
+horloge en paramètre (déjà tranché). Un banc pourra alors lui servir une
+suite de `dt` fixée et capturer à l'image exacte : ces trois écrans
+deviendront reproductibles. **D'ici là, la preuve « les écrans n'ont pas
+bougé » repose sur les cinq écrans stables, les quatre à tolérance, et l'œil
+pour les trois autres** — et les positions, elles, sont tenues au bit près
+par les deux empreintes.
+
+## Comment les captures sont prises
 
 Douze écrans en 390 × 844 (densité 1, pour que la capture fasse exactement
 cette taille). L'horloge de la page est pilotée par le banc : chaque image
@@ -90,11 +123,13 @@ moments du vol se reprennent à l'image près — 420 ms après le lâcher pour
 `jeu-main-posee`, `jeu-vol`, `jeu-arrivee`, `jeu-plombee-loin`, `tournee`,
 `fin`, `aide`.
 
-**Un écart avec la mission, à signaler.** Elle demandait les cinq moments de
-la planche dont « repos, main posée, vol, arrivée, plombée loin » : les cinq y
-sont. Elle citait aussi « la fin » et « l'aide », qui y sont. Le hasard de la
-page est semé avant tout, pour que les figures tirées d'office et le code de
-partie soient les mêmes d'une fois sur l'autre.
+Le hasard de la page est semé avant tout, pour que les figures tirées
+d'office et le code de partie soient les mêmes d'une fois sur l'autre, et le
+bot est neutralisé le temps des captures — il garde sa place et ses boules,
+mais ne joue plus, sans quoi il posait ses boules ailleurs à chaque passage.
+
+Les cinq moments de la planche demandés par la mission y sont tous : repos,
+main posée, vol, arrivée, plombée loin.
 
 ## Ce qui a été touché pour produire cette référence
 

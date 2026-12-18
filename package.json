@@ -1,0 +1,13 @@
+{
+  "name": "petanque",
+  "private": true,
+  "scripts": {
+    "build": "node src/outils/batir.mjs",
+    "test": "node src/outils/bancs.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

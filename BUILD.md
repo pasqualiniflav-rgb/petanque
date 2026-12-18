@@ -1,28 +1,35 @@
-# Compiler le jeu (source → app.js)
+# Les bancs, et comment s'en servir
 
-Le jeu est développé dans `App.jsx` (source lisible), accompagné de quatre
-modules : `figures.jsx` (les neuf figures, les couvre-chefs, les polos),
-`chartes.js` (les deux chartes — les couleurs ivoire ne vivent QUE là),
-`vuejoueur.js` (la projection et le rendu à la 3ᵉ personne) et, depuis le
-lot 7, `decor.js` (le décor enrichi — ses couleurs ne vivent QUE là).
-Le fichier `app.js`
-servi par la page est sa version compilée. Après toute modification de
-`App.jsx`, recompiler :
+> Réduit le 18 décembre 2026 par la découpe (livraison 1) à ce qui reste
+> vrai. La compilation à la main a disparu : voir `CLAUDE.md`. La liste des
+> commandes pour lancer un banc numérique a disparu aussi : c'est `npm test`.
+> Tout le reste est repris mot pour mot.
+
+## Compiler
 
 ```bash
-npm install esbuild react@18 react-dom@18
-npx esbuild entry.jsx --bundle --minify --jsx=transform \
-  --alias:react=./react-shim.js \
-  --alias:react-dom/client=./react-dom-client-shim.js \
-  --outfile=app.js
+npm install     # une fois
+npm run build   # bâtit dist/ : la page, le code, les polices, les sons
 ```
 
-Puis committer `app.js` (et `App.jsx`). GitHub Pages redéploie tout seul.
+`dist/` n'est plus rangé dans le dépôt : un robot le bâtit à chaque envoi
+(`.github/workflows/pages.yml`). React y est **embarqué** — la page ne charge
+plus rien depuis un autre site.
 
-- `entry.jsx` : point d'entrée (monte le composant React)
-- `react-shim.js` / `react-dom-client-shim.js` : branchent le code sur le
-  React global chargé par CDN dans `index.html`
-- Vérification rapide : `node --check app.js`
+Les pages de banc chargent `dist/app.js` : **`npm run build` avant de s'en
+servir.**
+
+## Lancer les bancs numériques
+
+```bash
+npm test                # les onze, comparés à la référence d'avant la découpe
+npm test -- empreinte   # ceux dont le nom contient le mot
+```
+
+Ce que chaque banc vérifie est écrit en tête de son fichier, dans `tests/`.
+Les deux empreintes (`empreinte`, `empreinte-partie`) se comparent octet par
+octet à `reference/decoupe/bancs/` : voir `reference/decoupe/LISEZ-MOI.md`
+pour ce qui se compare ainsi et ce qui ne le peut pas.
 
 ## Les trois couches de l'écran de jeu (lot 7)
 
@@ -277,125 +284,3 @@ npx esbuild tests/concurrents.js --bundle --platform=node --alias:react=./tests/
 
 Le banc de visée, lui, range les réservations à part (`bancres.…` dans
 `localStorage`) : `BANC.base` ne contient toujours que des parties.
-
-## Tests numériques de la physique
-
-Depuis le lot 7, la fronde n'existe plus : quatre bancs qui ne mesuraient
-qu'elle sont partis avec elle — `portees.js` (sa portée d'avant le lot
-6 ter), `tir.js` (la règle d'or « à force égale »), `vitesse.js` (ses
-portées figées, `portees-reference.json`) et `carreau.js` (sa plage de
-force). Ce qu'ils gardaient d'utile a été repris : le déplacement maximal
-par sous-pas est passé dans `tests/donnee.js`, le carreau et le tir au fer
-y étaient déjà, et `tests/mortes.js` pose maintenant son corps de départ à
-la main au lieu de passer par la fronde.
-
-`tests/empreinte.js` est l'empreinte des RÉSULTATS DE LANCER : 72 lancers
-fixes (quatre coups × six distances × trois écarts latéraux) rejoués pas à
-pas sur un tapis de trois corps, plus les tirages de dispersion, et toutes
-les positions finales imprimées en hexadécimal — le bit, pas l'arrondi.
-Deux exécutions qui donnent le même fichier prouvent qu'un changement n'a
-pas touché au lancer. C'est la preuve « mêmes résultats de lancer » du
-lot 7 : on garde la sortie avant la livraison, on la compare après.
-
-```bash
-npx esbuild tests/empreinte.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/emp.cjs && node /tmp/emp.cjs
-```
-
-`tests/chrono.js` vérifie que l'horloge du tour s'ancre sur l'identité du
-tour et non sur `rev` : une écriture qui ne joue rien (joueur qui rejoint,
-tournée proposée, réglage changé) ne remet pas le chronomètre à zéro. Il
-vérifie aussi ce que le chronomètre lance à l'échéance : la visée de
-l'instant quand une cible est posée (cible et concentration du moment) —
-et que le corps qui part tombe bien dans l'ellipse de cette concentration.
-Sans cible posée, depuis le lot 7, le point de chute est TIRÉ AU HASARD
-dans la zone légale (`cibleAuHasard`) : le banc vérifie les bornes,
-l'uniformité sur 20 000 tirages, et que le cochonnet s'arrête bien entre
-6 et 10 m — la zone légale porte sur son point d'ARRÊT, pas sur sa chute.
-
-```bash
-npx esbuild tests/chrono.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/chrono.cjs && node /tmp/chrono.cjs
-```
-
-`tests/pause.js` vérifie la pause partagée : polarité (privée seulement,
-marqueur oublié = refus), droit du seul joueur au tour, absence de tout
-horodatage dans l'état écrit, reprise réservée au demandeur, et bascule
-sur un bot à l'expiration.
-
-```bash
-npx esbuild tests/pause.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/pause.cjs && node /tmp/pause.cjs
-```
-
-`tests/figures.js` vérifie les neuf figures, l'unicité du numéro dans la
-partie et le forçage des couvre-chefs entre coéquipiers.
-
-```bash
-npx esbuild tests/figures.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/fig.cjs && node /tmp/fig.cjs
-```
-
-`tests/bots.js` vérifie la règle « qui joue pour un bot » (hôte présent,
-hôte disparu, bot arrivé en cours de partie, joueur remplacé, hôte remplacé,
-lancer déjà annoncé), que le cerveau rend un coup à la donnée, que les trois
-niveaux se distinguent à la mesure (200 mènes par niveau et par terrain,
-distance de la meilleure boule au cochonnet) et que le temps de réflexion
-par coup reste imperceptible. Il tourne en **deux minutes environ** : les
-1 200 mènes rejouent toute la physique.
-
-```bash
-npx esbuild tests/bots.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/bots.cjs && node /tmp/bots.cjs
-```
-
-`tests/entredeuxpas.js` rejoue la boucle du jeu hors navigateur —
-accumulateur, quatre pas au plus, relevé du pas N−1, dessin au prorata —
-à plusieurs cadences d'écran (60,00 Hz, 60,10 Hz, 120 Hz, 30 images/s)
-avec une gigue d'une milliseconde. Il vérifie que la physique ne bouge pas
-d'un bit avec ou sans interpolation, qu'aucune image ne laisse la boule
-sur place, qu'aucune n'avance de plus de 1,5 fois la précédente, que le
-tampon (qui évite d'allouer) rend le même dessin que le chemin simple, et
-que la position dessinée est celle de l'instant **t − 1/60 s** — le retard
-d'un pas, constant, qui rend le mouvement lisse.
-
-```bash
-npx esbuild tests/entredeuxpas.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/edp.cjs && node /tmp/edp.cjs
-```
-
-À 60,00 Hz pile, l'accumulateur reste collé à zéro et le défaut ne se
-montre pas : c'est dès que l'écran n'est PAS à 1/60 s qu'il apparaît —
-60,10 Hz, et surtout les 120 Hz d'un iPhone Pro, où une image sur deux
-restait sur place.
-
-`tests/mortes.js` vérifie qu'une boule sortie garde sa vitesse, roule sans
-toucher personne jusqu'à la planche hors-jeu, reste enregistrée avec
-`dead:true`, ne compte ni au score ni pour le tour — au bit près.
-
-`tests/donnee.js` vérifie le moteur du lancer à la donnée : que la forme
-close du vol reproduit la table de calibrage du prototype, que la boule
-tombe là où on l'a visée (≤ 1 px), que le nombre d'images de vol et le
-roulé suivent le prototype converti à l'échelle du terrain, que le
-cochonnet emprunte la trajectoire de la demi-portée et couvre la zone
-légale, que le tir au fer chasse la boule frappée sur tout le terrain, que
-deux simulations du même corps donnent le même résultat au bit près, que
-la dispersion tire uniformément dans son ellipse, et qu'aucun sous-pas ne
-dépasse le rayon d'une boule (pas de tunnel — repris de `vitesse.js`).
-
-```bash
-npx esbuild tests/donnee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/donnee.cjs && node /tmp/donnee.cjs
-```
-
-`tests/visee.js` relit aussi, une par une, les valeurs du prototype
-reprises au lot 6 — caméra de visée, focale, zoom de concentration, cotes
-du geste, grossissement des lointains — et vérifie qu'il n'y a plus qu'un
-terrain et qu'une partie enregistrée sur un ancien est migrée. Il vérifie
-par ailleurs le geste du lancer à la donnée hors navigateur :
-que `deprojeter` est l'inverse exact de `projeter` (1 000 points), que la
-machine du geste respecte ses seuils (un tap de moins de 0,25 s pose la
-cible sans lancer, la cible se pose 84 px au-dessus du doigt, un nouveau
-toucher l'ajuste en relatif — la cible garde son écart avec le doigt À
-L'ÉCRAN, la perspective faisant que dix pixels de doigt ne sont pas dix
-pixels de terrain —, un glissé de plus de 7 px remet la concentration à
-zéro), et que les couleurs de la visée sont déclarées dans les deux
-chartes.
-
-```bash
-npx esbuild tests/visee.js --bundle --platform=node --alias:react=./tests/react-vide.js --outfile=/tmp/visee.cjs && node /tmp/visee.cjs
-```
-

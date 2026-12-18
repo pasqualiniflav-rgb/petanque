@@ -1,0 +1,121 @@
+# LE ROBOT. Il bâtit le jeu à chaque envoi et le publie :
+#   main                -> https://pasqualiniflav-rgb.github.io/petanque/
+#   une branche <nom>   -> https://pasqualiniflav-rgb.github.io/petanque/b/<nom>/
+#
+# Un dépôt n'a qu'UNE SEULE source de publication, et une branche-source ne
+# peut servir que sa racine ou /docs. On ne peut donc pas « publier chaque
+# branche » : on publie un seul site qui les contient toutes. La source est
+# GitHub Actions, et non une branche `gh-pages`, parce que la limite souple
+# de dix constructions par heure ne s'applique pas à un ouvrage sur mesure —
+# or la découpe demande des commits petits et nombreux.
+#
+# Les trois règles (Flavio, 18 décembre) :
+#  1. La racine est TOUJOURS bâtie depuis `main`, quelle que soit la branche
+#     qui déclenche. L'adresse du jeu ne dépend donc que de `main`.
+#  2. Une branche qui ne compile pas est SAUTÉE, sans bloquer les autres :
+#     chaque branche a son pas, en continue-on-error. L'ouvrage se termine en
+#     échec visible, mais après avoir publié ce qui compile.
+#  3. UNE SEULE PUBLICATION À LA FOIS : la file plutôt que le recouvrement,
+#     et aucune publication annulée en cours de route.
+name: Publier le jeu
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  batir:
+    runs-on: ubuntu-latest
+    outputs:
+      rates: ${{ steps.bilan.outputs.rates }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # 1. LA RACINE, TOUJOURS DEPUIS `main`.
+      - name: Bâtir main à la racine
+        run: |
+          git checkout --detach origin/main
+          PETANQUE_COMMIT=$(git rev-parse --short=7 HEAD) \
+          PETANQUE_BRANCHE=main \
+          DIST=site npm run build
+
+      # 2. CHAQUE AUTRE BRANCHE sous /b/<nom>/, chacune un dist/ COMPLET,
+      #    sons compris : une branche du module `son` doit pouvoir s'essayer
+      #    à son adresse, et le jeu d'une branche doit être celui de main.
+      #    Une branche qui casse est sautée, les autres passent quand même.
+      - name: Bâtir les branches d'essai
+        id: branches
+        continue-on-error: true
+        run: |
+          rates=""
+          for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin \
+                        | sed 's|^origin/||' | grep -vx 'main\|HEAD'); do
+            dossier="site/b/$ref"
+            echo "::group::$ref"
+            if git checkout --detach "origin/$ref" 2>/dev/null \
+               && npm ci --silent \
+               && PETANQUE_COMMIT=$(git rev-parse --short=7 HEAD) \
+                  PETANQUE_BRANCHE="$ref" \
+                  DIST="$dossier" npm run build; then
+              echo "  publiée sur /b/$ref/"
+            else
+              echo "  ::warning title=Branche sautée::$ref ne compile pas, les autres continuent"
+              rm -rf "$dossier"
+              rates="$rates $ref"
+            fi
+            echo "::endgroup::"
+          done
+          git checkout --detach origin/main
+          echo "rates=$rates" >> "$GITHUB_OUTPUT"
+
+      - name: Dire ce qui a été sauté
+        id: bilan
+        run: |
+          echo "rates=${{ steps.branches.outputs.rates }}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ steps.branches.outputs.rates }}" ]; then
+            echo "::error title=Des branches n'ont pas été publiées::${{ steps.branches.outputs.rates }}"
+          fi
+
+      # Jekyll ne doit pas toucher au site : il écarterait tout dossier
+      # commençant par un souligné et rebâtirait les pages.
+      - run: touch site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publier:
+    needs: batir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4
+
+      # Si des branches ont été sautées, l'ouvrage échoue APRÈS la
+      # publication : le site est à jour, et l'échec est visible.
+      - name: Échouer si une branche a été sautée
+        if: needs.batir.outputs.rates != ''
+        run: |
+          echo "Branches non publiées :${{ needs.batir.outputs.rates }}"
+          exit 1

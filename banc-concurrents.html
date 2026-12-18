@@ -168,9 +168,9 @@ if (ROLE) {
   BANC.textes = () => [...new Set(Array.from(document.querySelectorAll("div"))
     .map(x => x.textContent.trim()).filter(t => t && t.length < 90))];
 
-  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"><\/script>');
-  document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"><\/script>');
-  document.write('<script src="' + (PARAMS.get("app") || "app.js") + '?' + Date.now() + '"><\/script>');
+  // Le jeu compilé de `dist/`, React embarqué : plus aucune balise vers un
+  // autre site. `npm run build` avant de s'en servir.
+  document.write('<script src="' + (PARAMS.get("app") || "dist/app.js") + '?' + Date.now() + '"><\/script>');
 }
 </script>
 

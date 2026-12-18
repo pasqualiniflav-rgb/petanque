@@ -1,0 +1,14 @@
+  ✓ accueil.png              identique au pixel
+  · aide.png                 0.126 % des pixels diffèrent
+  ✓ didacticiel.png          identique au pixel
+  · fin.png                  0.387 % des pixels diffèrent
+  · jeu-arrivee.png          14.662 % des pixels diffèrent
+  · jeu-main-posee.png       8.431 % des pixels diffèrent
+  · jeu-plombee-loin.png     0.064 % des pixels diffèrent
+  ✓ jeu-repos.png            identique au pixel
+  · jeu-vol.png              12.624 % des pixels diffèrent
+  ✓ salon-2equipes.png       identique au pixel
+  ✓ salon-3equipes.png       identique au pixel
+  · tournee.png              0.018 % des pixels diffèrent
+
+pire écart : 14.662 % des pixels

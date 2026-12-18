@@ -1,0 +1,417 @@
+# Le lancer à la donnée — les lots clos
+
+> Sortis de `mission-lancer-donnee.md` le 18 décembre 2026 par la découpe.
+> Lots 1 à 4 et 6 et ses suites, tous clos. Repris mot pour mot. Personne
+> ne lit ce fichier sans que Flavio le demande.
+
+## Lot 1 : le moteur du lancer à la donnée
+
+Des fonctions pures et leurs tests. Aucune interface dans ce lot.
+
+### Deux échelles
+
+Le prototype raisonne en mètres sur un terrain réaliste. Le jeu raisonne en pixels, et son terrain classique est compressé : ses boules sont très grossies par rapport à sa longueur. On garde donc deux échelles :
+
+- **Les distances suivent le terrain.** Un mètre du prototype vaut `T.L / T.metres` pixels. Ajouter `metres` à chaque terrain dans `TERRAINS`. Proposition : `classique: 14`, `long: 10`. Les confirmer avec la table de calibrage ci-dessous, et signaler toute portée qui sortirait du terrain.
+- **La précision suit la taille des boules.** La dispersion s'exprime en rayons de boule (`R_BOULE`). Ainsi le rapport entre le cercle et la boule reste celui du prototype, quel que soit le terrain.
+
+### Le corps lancé
+
+Ajouter `corpsDonnee(T, coup, point, sup)` à côté de `corpsLance`, avec `coup` parmi `roulette`, `demi`, `plombee`, `tir`, `coch`, et `point` le point de chute déjà tiré, en coordonnées terrain. Elle rend un corps au même format que `corpsLance` : départ `departDe(T)`, direction vers le point, `air` égal à la distance jusqu'au point de chute.
+
+- **Roulette, demi-portée, plombée.** En vol, la vitesse vaut `air` divisé par le nombre d'images du vol (durée de vol du prototype × 60). À l'atterrissage, la vitesse est multipliée par `atterrit`, calculé pour que le roulé après la chute égale celui du prototype, converti à l'échelle : vitesse de roulé = roulé × (1 − muRoll) / muRoll, puis `atterrit` = vitesse de roulé / vitesse en vol.
+- **Tir.** Comme le tir actuel : `tir: true`, vitesse `vTir`, morsure du sable `T.amorti`, dérapage après un choc. Seul `air` change : il vaut la distance au point de chute. Une donnée posée sur une boule donne donc un tir au fer.
+- **Cochonnet.** Trajectoire de demi-portée, roulé multiplié par `T.cochVif`, masse et rayon du cochonnet. `cochMin` s'applique comme aujourd'hui.
+
+### Une seule retouche de `stepPhysics`
+
+Généraliser la morsure d'atterrissage du tir : un corps peut porter son propre multiplicateur `atterrit`. S'il est absent, rien ne change (`T.amorti` pour le tir, rien pour le reste). Rien d'autre ne bouge dans `stepPhysics`.
+
+### Formules de référence (prototype)
+
+Pour une distance de chute D en mètres et un coup donné :
+
+- Angle de départ θ : roulette 6°, demi-portée 32°, plombée 60°, tir 26°.
+- Main : épaule à 0,98 m (accroupi) ou 1,40 m (debout, pour le tir), bras de 0,60 m ou 0,68 m, épaule avancée de 0,13 m ou 0,08 m. Hauteur de la main = épaule − bras × cos θ ; avancée = avancée de l'épaule + bras × sin θ.
+- Dh = D − avancée de la main ; chute = hauteur de la main − 0,045.
+- v = √( g × Dh² / (2 × cos²θ × (Dh × tan θ + chute)) ), avec g = 9,81.
+- Durée de vol = Dh / (v × cos θ). Vitesse verticale à l'arrivée = v × sin θ − g × durée ; β, l'angle d'arrivée, en découle.
+- Vitesse horizontale après la chute = v × cos θ × (1 − 0,9 × sin²β) ; roulé = vitesse² / (2 × 1,55).
+
+Une table par coup (distance → durée de vol, roulé), calculée une fois au chargement, convient. Elle doit être identique sur tous les appareils.
+
+### Table de calibrage (prototype, en mètres)
+
+| D | Roulette : vol / roulé | Demi-portée : vol / roulé | Plombée : vol / roulé |
+| --- | --- | --- | --- |
+| 1 m | 0,29 s / 0,81 m | 0,40 s / 0,04 m | 0,50 s / 0,00 m |
+| 2 m | 0,33 s / 6,77 m | 0,53 s / 0,62 m | 0,78 s / 0,04 m |
+| 3 m | 0,36 s / 16,1 m | 0,64 s / 1,65 m | 0,98 s / 0,11 m |
+| 4 m | 0,39 s / 27,1 m | 0,73 s / 2,85 m | 1,15 s / 0,19 m |
+| 6 m | 0,44 s / 51,6 m | 0,89 s / 5,46 m | 1,42 s / 0,37 m |
+| 8 m | 0,49 s / 78,0 m | 1,02 s / 8,18 m | 1,65 s / 0,55 m |
+| 10 m | 0,53 s / 105 m | 1,14 s / 10,9 m | 1,85 s / 0,74 m |
+
+Une roulette posée à plus de 2 m sort du terrain : c'est voulu, la roulette se pose court.
+
+### La dispersion
+
+`dispersion(T, distancePx, coup, s)` rend les deux demi-axes de l'ellipse, en pixels :
+
+- Latéral = (1,33 + 0,4 × Dm) × s × R_BOULE, où Dm est la distance de la cible au cercle de lancer en mètres du prototype.
+- En profondeur = latéral × facteur du coup : roulette 1,4 ; demi-portée 1,7 ; plombée 2,1 ; tir 1,4 ; cochonnet 1,7.
+- La concentration s dépend du temps d'immobilité t : de 1,7 à 0,55 en 1,3 s (courbe smoothstep), palier à 0,55 jusqu'à 2,4 s, puis de 0,55 à 1,95 jusqu'à 4,6 s. Le tout est multiplié par (1 + 0,2 × sin(2π × t / 0,9)).
+- Le tirage se fait uniformément dans l'ellipse (rayon √u), grand axe le long de la direction du lancer. Il est fait par l'appelant avec `Math.random`, jamais dans la simulation.
+
+### Preuves du lot 1
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Les corps existants n'ont pas bougé | tous les tests existants passent, `portees-reference.json` intact |
+| La boule tombe là où on l'a visée | `tests/donnee.js` : pour chaque coup et chaque distance de la table, sans dispersion, écart entre chute visée et chute réelle ≤ 1 px |
+| Le roulé suit le prototype | même test : roulé mesuré contre la table convertie, ±5 % (les roulés de moins de 10 px sont hors tolérance, à cause du seuil d'arrêt) |
+| La durée de vol suit le prototype | nombre d'images en vol = durée × 60, à une image près |
+| Le tir au fer chasse | donnée posée sur une boule adverse, sans dispersion : la boule frappée part, sur les deux terrains |
+| Déterminisme | deux simulations du même corps : résultat identique au bit près |
+| Dispersion | 10 000 tirages : 100 % dans l'ellipse, moyenne au centre à 2 % près |
+
+## Lot 2 : le geste, dans les deux vues
+
+### Le déroulé, identique au prototype
+
+1. Le joueur pose le doigt un peu sous l'endroit visé : la cible apparaît 84 px CSS au-dessus du point de contact. Un fil pointillé relie la cible au bout du doigt pendant le réglage.
+2. Il glisse pour ajuster. Une fois la cible posée, un nouveau toucher n'importe où l'ajuste en relatif : elle garde son écart avec le doigt au lieu de sauter dessous.
+3. Il garde le doigt immobile, c'est-à-dire à moins de 7 px du point où il s'est arrêté : le cercle se resserre. Au-delà de 7 px, la concentration repart de zéro.
+4. Il lève le doigt : la boule part, si le doigt est resté immobile au moins 0,25 s. Sinon, la cible reste posée et rien ne part. Un simple tap pose donc la cible sans lancer.
+
+La conversion du doigt en point du terrain se fait toujours dans la vue de visée au repos, même quand la caméra zoome.
+
+### La rangée de boutons
+
+- Quatre boutons à la place de POINTER et TIRER : ROULETTE, DEMI-PORTÉE, PLOMBÉE, TIR. Même hauteur que la rangée actuelle, 44 px minimum. Choix par défaut : Demi-portée. Changer de coup pendant la visée garde la cible.
+- Phase cochonnet : la place du bouton « LANCER LE COCHONNET » devient une plaque non cliquable « Pose le cochonnet », de même hauteur. Le cochonnet se lance au même geste.
+- Ligne d'aide sous les boutons, qui suit l'état : « Pose le doigt sous l'endroit visé », « Ajuste, puis ne bouge plus », « Ne bouge plus… », « Main posée : lève le doigt », « La main tremble », « Touche, ne bouge plus, puis lève le doigt ». Elle ne doit pas agrandir la rangée : si le budget vertical de DESIGN.md §5 ter ne le permet pas, l'afficher en plaque discrète en bas du terrain, et le signaler.
+- En vue joueur, le geste de la figure suit le coup : `tir` pour le tir, `point` pour les trois autres.
+
+### Le dessin, dans les deux rendus
+
+Étendre l'objet de visée passé à `drawField` et `dessinerVueJoueur` avec la cible, le cercle (ses deux demi-axes et son état) et la position du doigt pendant le réglage.
+
+- La cible : un anneau pointillé crème, un piquet et son fanion jaune pastis, visibles au-dessus du doigt.
+- Le cercle, en quatre états :
+  - le doigt bouge : grand cercle, pointillé bleu nuit pâle ;
+  - il se resserre : pointillé bleu nuit ;
+  - main posée (s < 0,75) : rempli de jaune pastis, trait bleu nuit plein ;
+  - la main tremble : pointillé rouge garance.
+- En mode Donnée, le repère de direction actuel disparaît.
+
+### Doigt → terrain
+
+- Vue du dessus : l'inverse de la fenêtre de `drawField`, à partir de `posCanvas`.
+- Vue joueur : écrire `deprojeter(v, T, x, y)` dans `vuejoueur.js`, l'inverse exact de `projeter`.
+
+### La caméra pendant la visée
+
+- Vue joueur : pendant la concentration (doigt immobile depuis plus de 0,15 s), la caméra avance en douceur vers la cible. Elle revient dès que le doigt bouge ou que la boule part.
+- Vue du dessus, terrain classique : pas de zoom.
+- Vue du dessus, terrain long : la caméra de visée se cale sur la cible, ou sur le cochonnet tant qu'aucune cible n'est posée. Elle se recentre quand le doigt se lève, jamais pendant le geste. Pendant un geste, la conversion utilise la caméra figée au moment où le doigt s'est posé. C'est un écart assumé avec la décision « visée recentrée sur le cercle de lancer », qui valait pour la fronde.
+
+### Le retour au lanceur
+
+Après le lancer, le lanceur seul voit « Main posée », « Trop pressé » ou « La main tremblait », en plaque émaillée, pendant 1,5 s.
+
+### Réglage et curseurs
+
+- Réglage local `petanque.lancer` (`donnee` ou `fronde`), Donnée par défaut, rangé avec les réglages de vue et de charte. Le changer n'écrit rien dans l'état partagé.
+- Retirer les curseurs : le réglage, l'interface, la clé `petanque.curseurs`.
+
+### Preuves du lot 2
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Rien de la visée ne part | diff des sites d'écriture Firebase avec le commit de départ : identiques ; aucune écriture pendant une visée (journal) |
+| Les autres ne voient rien | deux clients côte à côte : pendant la visée de A, l'écran de B ne montre ni cible ni cercle |
+| Le geste suit la maquette | captures 390 × 844 des quatre états du cercle, dans les deux vues |
+| Le doigt ne cache pas la cible | capture avec le point de contact marqué : cible au moins 80 px au-dessus |
+| Un tap ne lance pas | test du gestionnaire : immobile moins de 0,25 s, puis levé → cible posée, aucun lancer |
+| L'inverse de la projection est exact | `deprojeter(projeter(p)) = p` à 0,5 px près sur 1 000 points, deux terrains |
+| La fronde est intacte | réglage Fronde : même corps lancé qu'au commit de départ pour 50 gestes rejoués |
+| Les curseurs sont partis | `grep curseurs` : 0 occurrence |
+| Cibles tactiles | les quatre boutons mesurés à 44 px ou plus |
+| Aucune fuite de charte | grep des couleurs ivoire dans `App.jsx` et `vuejoueur.js` : 0 occurrence |
+
+## Lot 3 : le chrono et les bots
+
+### Le chrono
+
+- Temps écoulé, cible posée : la boule part avec la visée de cet instant, c'est-à-dire la cible et la concentration du moment. Doigt posé et immobile : la valeur de s à cet instant. Doigt levé ou en mouvement : s = 1,7.
+- Temps écoulé sans cible posée : lancer au hasard, comme aujourd'hui.
+- Lancer automatique exécuté par un autre appareil (joueur absent, 4 s de grâce) : cet appareil ne connaît pas la visée, il lance au hasard comme aujourd'hui.
+
+### Les bots
+
+- Les bots jouent toujours à la donnée, quel que soit le réglage de l'appareil qui les héberge.
+- Ils cherchent comme aujourd'hui (essais simulés, meilleure note), mais sur un couple (coup, point de chute) : des points le long de la ligne qui va du cercle au cochonnet, et vers les boules adverses pour le tir, à plusieurs distances par coup, avec des décalages latéraux. Le coût de calcul reste dans l'enveloppe actuelle, sur les deux terrains (le grand terrain cherche moins large).
+- Ensuite leur main tremble avec une concentration fixe : Fanny s = 1,5 ; Pointeur s = 0,8 ; Fada s = 0,55.
+- Fanny ne tire pas, comme aujourd'hui.
+
+### Preuves du lot 3
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Les niveaux se distinguent | `tests/bots.js` adapté : 200 mènes par niveau et par terrain ; distance moyenne au cochonnet Fada < Pointeur < Fanny |
+| Le bot ne fige pas l'appareil | temps de réflexion par coup mesuré, inférieur ou égal à l'actuel, sur les deux terrains |
+| Le chrono lance la visée du moment | test : cible posée, temps écoulé → corps lancé vers la cible, dispersion à la valeur de s attendue |
+| Sans cible, rien ne change | test : temps écoulé sans cible → même lancer au hasard qu'aujourd'hui |
+
+## Lot 4 : terrain long, vérification
+
+- Captures 390 × 844, cochonnet à 9 ou 10 m, dans les deux vues : cible posée, cercle au plus serré, cercle qui tremble, et une roulette posée court (près du cercle de lancer).
+- Mesurer à l'écran la largeur du cercle au plus serré et le diamètre d'une boule à la même distance. Seuil de lisibilité proposé : au moins 24 px pour le cercle.
+- Signaler ce qui ne se lit pas ou ne se pose pas bien, sans corriger seul. Des propositions sont bienvenues.
+
+## Documentation
+
+- DESIGN.md §6 : ajouter l'exception « Lancer à la donnée : la cible et le cercle de précision s'affichent pendant la visée, au lanceur seul. Aucune jauge de force. » La règle actuelle reste valable pour la fronde.
+- BUILD.md : la commande de `tests/donnee.js`.
+- BACKLOG.md : une section par lot avec son tableau de preuves, comme pour les lots précédents. Écarts et points non mesurés signalés.
+
+## Hors de cette mission
+
+- Rendre le point visé plus discret : piste notée, rien à faire pour l'instant.
+- Retirer la fronde : mission suivante, après comparaison en vraie partie.
+- Nouveaux sons ou vibrations.
+
+## Lot 6 : le prototype, à l'identique
+
+Ajouté le 15 décembre 2026, après le premier essai au téléphone. Le lancer y a été jugé injouable : la visée saute, le cercle est un grand ovale, on ne comprend pas le lien entre les pointillés et le drapeau. Le prototype, lui, avait plu au téléphone. Le jeu en a repris les règles mais pas l'image.
+
+Décision de Flavio : **le jeu reprend le prototype à l'identique.** Pas d'adaptation, pas de compromis. La référence est `maquette-lancer-donnee.html#donnee2`. Toutes les valeurs se lisent dans son source.
+
+Ce qui reste au jeu : son interface autour du terrain (plaque de score, barre d'icônes, boutons des quatre coups, ligne d'aide, messages), ses figures, le multijoueur, les bots, le chrono. Tout le reste, de la visée jusqu'à l'arrêt de la boule, suit le prototype.
+
+### 1. Le terrain du prototype, terrain unique
+
+- Le terrain classique et le terrain long sont remplacés par un seul terrain, aux dimensions du prototype : 4 m de large ; le cercle de lancer à 1,2 m de la ligne arrière ; la ligne de fond à 13,8 m devant le cercle (`TER` dans le source).
+- Échelle : 275 px par mètre. Boule de 0,045 m de rayon, cochonnet de 0,02 m (`PH.R` dans le source).
+- Le cochonnet se lance entre 6 et 10 m du cercle.
+- Plus de choix de terrain pour l'hôte. Une partie enregistrée sur l'un des anciens terrains passe sur celui-ci à la lecture.
+- La dispersion reprend la formule du prototype en mètres : latéral = (0,06 + 0,018 × D) × s ; profondeur = latéral × facteur du coup (facteurs du prototype).
+- Le moteur du lot 1 (vol, atterrissage, roulé) est gardé : il reproduit déjà la physique du prototype. Le recalibrer sur ce terrain.
+- La fronde, encore en réglage, doit seulement rester jouable sur ce terrain : portées qui couvrent le terrain, sans calibrage fin.
+- Les bots cherchent sur ce terrain ; leurs niveaux doivent rester distincts.
+
+### 2. La vue de visée du prototype, par défaut pour tous
+
+- La vue joueur devient la vue par défaut ; la vue du dessus reste en réglage.
+- Une vraie perspective, avec les valeurs du prototype, le cercle de lancer pour origine : caméra en (0,36 ; 3,8 ; −3,4) m, qui regarde le point (0,01 ; 0 ; 8,3) m (`CAM_VISEE`) ; focale = min(largeur × 1,65 ; hauteur × 1,0) ; centre optique à 46 % de la hauteur (`VUE`).
+- Pendant la concentration (doigt immobile depuis plus de 0,15 s), la caméra garde sa place, se tourne vers la cible et la focale zoome ×1,45, lissé au rythme du prototype (3 par seconde). `AVANCE_VISEE` disparaît.
+- Les lointains sont grossis comme dans le prototype : facteur 1 + 1,15 × clamp((z − 2,5) / 8 ; 0 ; 1), z étant la profondeur caméra en mètres (`grossi`). Il s'applique aux boules, au cochonnet, à la cible et au cercle. Rayon minimal à l'écran : 3,2 px pour une boule, 2,6 px pour le cochonnet, qui garde un halo crème quand il est loin.
+- Le décor du terrain suit le prototype : sable, petits cailloux, lignes blanches, cercle de lancer, ombres des boules, traces de chute et sillons.
+- Les figures du jeu se placent dans cette caméra, de dos, comme le joueur du prototype.
+
+### 3. Le geste et le dessin du prototype, sans retouche
+
+- Les règles du prototype, telles quelles : cible 84 px au-dessus du doigt ; ajustement en relatif au toucher suivant ; immobile à moins de 7 px ; concentration au-delà de 0,15 s ; lancer si le doigt est resté immobile au moins 0,25 s ; conversion du doigt dans la vue de visée au repos.
+- Le dessin du prototype, tel quel : anneau pointillé crème de la cible, piquet et fanion jaune pastis, cercle de précision dans ses quatre états et leurs couleurs.
+- **Seul écart avec le prototype, décidé par Flavio le 15 décembre au soir : pas de fil pointillé entre la cible et le doigt.** Le prototype en dessine un pendant le réglage ; le jeu ne le dessine pas.
+- Ne rien ajouter au prototype de son propre chef. Si une règle semble mauvaise au pouce, la signaler sans la changer.
+
+### 4. Le vol et l'arrivée du prototype
+
+- Pendant le vol, la caméra suit la boule comme dans le prototype (2,9 m derrière elle et 0,3 m sur le côté, à 1,75 m + 0,55 × la hauteur de la boule, jamais sous 1,4 m, en regardant 2,4 m devant elle ; lissage 3,4 par seconde), puis revient en vue de visée.
+- Poussière à l'atterrissage, secousse légère sur une plombée, comme dans le prototype.
+
+### 5. Le chrono
+
+Le prototype n'en a pas ; le jeu en garde un : 30 s par lancer avec la Donnée, 20 s avec la fronde.
+
+### Preuves du lot 6
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le jeu ressemble au prototype | captures côte à côte, prototype `#donnee2` et jeu, même situation (cochonnet à 7,5 m, demi-portée, une boule rouge devant) : avant de toucher, cible posée, main posée, main qui tremble, boule en vol. Mesurer la hauteur de l'horizon, la position et la taille à l'écran du cochonnet et du cercle « main posée », la largeur du terrain à la hauteur du cochonnet : écart d'au plus 10 % avec le prototype |
+| Le geste est celui du prototype | les valeurs du geste (84 px, 7 px, 0,15 s, 0,25 s, ×1,45) relues dans le code, une par une, contre le source du prototype |
+| La conversion du doigt est exacte | aller-retour projection sur 1 000 points |
+| Il n'y a plus qu'un terrain | aucune partie ne démarre sur un ancien terrain ; une partie ancienne est migrée |
+| La physique suit le prototype | `tests/donnee.js` recalé sur le nouveau terrain : chute à 1 px près, roulé à ±5 % plus la perte au seuil d'arrêt |
+| Les bots restent distincts | `tests/bots.js` sur le nouveau terrain : Fada < Pointeur < Fanny |
+| Rien d'autre n'a cassé | les autres bancs passent, ou sont mis à jour pour le nouveau terrain avec l'explication de chaque changement |
+
+## Lot 6 bis : corrections après l'essai au téléphone
+
+Essai de Flavio sur iPhone, vidéo du 16 décembre.
+
+1. **Marius visible pendant la visée.** Au repos et pendant la visée, Marius doit être visible de dos en bas de l'image, comme dans le prototype. Aujourd'hui on ne le voit pas au repos, et seulement le haut de sa tête pendant la concentration : la ligne d'aide posée en bas du terrain le cache, et il semble aussi placé plus bas que dans le prototype. Vérifie sa position et sa taille contre le prototype.
+   Ligne d'aide (décision de Flavio) : elle s'affiche pendant le didacticiel, et c'est tout. Ensuite, un réglage local « Ligne d'aide » permet de l'activer ou de la désactiver ; désactivée par défaut. Quand elle s'affiche, elle se place en haut du terrain, sous la plaque, pour ne pas cacher Marius.
+
+2. **Un retour sans saut.** Après l'arrivée de la boule, la caméra revient vers Marius en un seul mouvement continu, lissé comme dans le prototype, sans coupure. Dans la vidéo, elle fait un saut au moment du retour.
+
+3. **La fluidité pendant le vol.** Dans la vidéo, pendant le vol, environ une image sur quatre est répétée (autour de 45 images par seconde ; l'enregistrement d'écran coûte aussi un peu). Ajoute dès maintenant le compteur `?mesure` prévu au lot 7, mesure le vol, trouve ce qui coûte et corrige-le. Objectif : 60 images par seconde, pire image d'au plus 33 ms, pendant le vol et le retour.
+
+4. **Le cochonnet, comme en vrai.** Aujourd'hui il tombe sur la cible puis roule encore 5 à 6 m : il paraît balancé et finit souvent trop loin. Décision de Flavio : il tombe sur la cible et s'arrête un peu après, pas tout de suite, mais pas loin, comme en vrai. Valeur de départ : il roule environ 10 % de la distance (60 cm pour une cible à 6 m, 1 m à 10 m), jamais plus de 1,2 m. Son vol est une cloche douce, plus lente qu'une boule. La dispersion de la main s'applique toujours.
+
+5. **Après une relance du cochonnet, la place est vide.** Dans la vidéo, après « Cochonnet trop loin — relance-le ! », l'écran rejoue le dernier lancer de la mène précédente, puis affiche les boules de cette mène pendant environ 8 s. Après une relance, aucune boule de la mène précédente ne doit apparaître et aucune réplique ne doit être rejouée : la vue revient directement à la visée du cochonnet. Trouve la cause (réplique du dernier lancer, tapis figé ou état de mène non remis à zéro) et corrige-la.
+
+### Preuves du lot 6 bis
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Marius est à sa place | captures côte à côte, prototype et jeu, au repos et en « main posée », joueur compris : position et taille de Marius à moins de 10 % |
+| La ligne d'aide ne cache plus personne | captures d'une partie normale (pas de ligne d'aide), du didacticiel et d'une partie avec le réglage activé (ligne en haut du terrain, Marius visible) |
+| Le retour ne saute pas | position et orientation de la caméra relevées image par image, de l'arrivée de la boule au retour en visée : aucune coupure, aucun pas d'une image plus de deux fois plus grand que celui de l'image d'avant |
+| La fluidité tient | tableau `?mesure` : images par seconde et pire image pendant le vol et le retour, Chrome avec le processeur ralenti ×4. La mesure sur iPhone sera faite par Flavio |
+| Le cochonnet s'arrête comme en vrai | cibles de 6 à 10 m, sans dispersion : arrêt à 10 % de la distance au-delà de la cible, à 5 cm près, jamais plus de 1,2 m |
+| La place est vide après une relance | mène jouée, puis cochonnet trop loin et relance : aucune réplique, aucune boule de la mène précédente ; vérifié aussi avec deux clients, avec capture |
+| Rien d'autre n'a cassé | les onze bancs passent |
+
+## Lot 6 ter : le temps et le roulé du prototype
+
+Ajouté le 16 décembre 2026, après le deuxième essai au téléphone (vidéo de 56 s, iPhone, Safari, enregistrement d'écran actif). À faire avant le lot 7.
+
+Deux défauts, mesurés sur la vidéo et dans le code au commit 6c14bb0. Le deuxième vient de cet ordre de mission lui-même (lot 1, « Le corps lancé ») : c'est lui qu'on corrige.
+
+**Le jeu tourne au ralenti dès que l'écran rafraîchit moins de 60 fois par seconde.** La boucle du lancer exécute un pas de physique de 1/60 s par image affichée. Pendant le vol du cochonnet, la vidéo ne contient que 30 images distinctes par seconde : le jeu avance donc à mi-vitesse. Ce lancer dure environ 5 s du lâcher à l'arrêt, contre 2,1 s dans le prototype. Le prototype, lui, avance du temps réellement écoulé.
+
+**Après la chute, la boule repart beaucoup trop vite.** Le lot 1 a demandé de retrouver la longueur du roulé du prototype avec le frottement du jeu (vitesse × `muRoll` à chaque image). Avec ce frottement, la vitesse reste proportionnelle à la distance qui reste à parcourir. Pour la même longueur, la boule doit donc repartir bien plus vite que dans le prototype, qui freine de façon constante. Vitesse juste après la chute :
+
+| Coup | Chute | Roulé | Jeu | Prototype |
+| --- | --- | --- | --- | --- |
+| Roulette | 2 m | 6,8 m | 17,7 m/s | 4,6 m/s |
+| Roulette | 3 m | 16,1 m | 42,1 m/s | 7,1 m/s |
+| Demi-portée | 4 m | 2,9 m | 7,5 m/s | 3,0 m/s |
+| Demi-portée | 5 m | 4,1 m | 10,8 m/s | 3,6 m/s |
+| Plombée | 6 m | 0,4 m | 1,0 m/s | 1,1 m/s |
+
+Dans la vidéo, une roulette arrive ainsi dans le groupe du cochonnet à la vitesse d'un tir et envoie une boule dans le coin du fond.
+
+### 1. Le temps réel
+
+À chaque image, la physique exécute autant de pas fixes de 1/60 s que le temps écoulé depuis l'image précédente en contient (un accumulateur ; le reste passe à l'image suivante), quatre pas au plus par image. La suite des pas ne change pas : la simulation reste identique pas pour pas sur tous les appareils, seul le nombre d'états dessinés change. Même règle pour tout ce qui bouge pendant un lancer (caméra, poussière, retour). Les bots et les bancs, qui simulent sans dessiner, ne changent pas.
+
+### 2. La physique du prototype, au roulé et aux chocs
+
+La référence citée dans « Contexte et périmètre » (« sa physique 3D en mètres est une référence de calibrage, pas du code à reprendre ») ne vaut plus pour ces lois : on reprend celles de `integrate` et `collide` du prototype, converties en pixels et en pas fixes de 1/60 s (sous-pas autorisés).
+
+- Au roulé : freinage constant, 1,55 m/s² pour une boule, 2,4 m/s² pour le cochonnet ; arrêt sous 0,03 m/s. `muRoll` et `atterrit` disparaissent.
+- À la chute : la vitesse horizontale perd 0,9 × sin² de l'angle d'arrivée pour une boule, 0,6 × sin² pour le cochonnet, comme dans le prototype. Le cochonnet garde la cloche et l'arrêt du lot 6 bis (un dixième de la distance, 1,20 m au plus) : seule sa vitesse au sol est recalculée pour ce freinage.
+- Aux chocs : chocs mats, coefficient 0,5 ; masses du prototype (boule 1, cochonnet 0,04).
+- Le tir : son vol, sa chute et ses chocs suivent les mêmes lois. Une donnée posée sur une boule reste un tir au fer.
+- Les règles de jeu ne changent pas : boule morte, cochonnet hors limites, relance, points.
+- La fronde, quand elle est choisie en réglage, suit la nouvelle physique ; ses portées restent celles du banc à 3 % près.
+
+### 3. Une règle de preuve, pour ce lot et les suivants
+
+Jusqu'ici, les preuves comparaient le jeu au prototype à l'arrivée (où la boule tombe, où elle s'arrête, combien d'images dure le vol). Les deux défauts de ce lot passaient donc. Désormais, tout ce qui bouge se compare aussi dans le temps : le même lancer est joué dans le prototype et dans le jeu, la position et la vitesse de la boule sont relevées à chaque image, et les deux courbes sont superposées. Ces mesures se font à 60 images par seconde et à 30, la cadence vue sur l'iPhone.
+
+### Preuves du lot 6 ter
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le temps est réel | un même lancer (demi-portée à 4 m, roulette à 2 m, cochonnet à 7,5 m) joué dans Chrome à 60 images par seconde, puis limité à 30 et à 20 : même durée du lâcher à l'arrêt, à une image près ; mêmes positions finales, au bit près |
+| Le roulé est celui du prototype | tableau par coup (roulette 2 et 3 m, demi 4 et 5 m, plombée 6 m, cochonnet 7,5 m) : vitesse juste après la chute, vitesse à 1 m de l'arrêt, longueur et durée du roulé, jeu et prototype côte à côte ; écart d'au plus 5 % |
+| Les chocs sont ceux du prototype | trois situations rejouées dans le prototype et dans le jeu : demi-portée qui touche une boule, roulette qui arrive dans le groupe du cochonnet, tir au fer ; positions après l'arrêt à moins de 5 cm |
+| Le lancer a la durée du prototype | durées du lâcher à l'arrêt : demi-portée à 4 m 2,65 s, roulette à 2 m 3,28 s, plombée à 6,5 m 2,21 s, cochonnet à 7,5 m 2,09 s, à 5 % près, quel que soit le nombre d'images par seconde |
+| Rien d'autre n'a cassé | les onze bancs passent ; ceux dont les références changent avec la physique (portées, carreau, bots, mortes) donnent l'ancienne et la nouvelle valeur, et les bots gardent leur ordre (Fada plus précis que Pointeur, plus précis que Fanny) |
+| Les courbes se superposent | pour les six lancers du tableau, position et vitesse de la boule à chaque image, jeu et prototype superposés, à 60 et à 30 images par seconde : écart d'au plus 5 cm et 5 % |
+| Sur le téléphone | essai de Flavio avec `?mesure`, sans enregistrement d'écran puis avec |
+
+## Lot 6 quater : le départ immédiat et le rebond
+
+Ajouté le 16 décembre 2026, après le troisième essai au téléphone (vidéo de 31 s, plombée). À faire avant le lot 7. Aucun de ces deux défauts ne vient du calcul à plat : ils se corrigent sans passer à la 3D.
+
+### 1. La boule part tout de suite, comme dans le prototype
+
+Dans la vidéo, l'écran reste figé 1,2 s entre le doigt levé et le départ de la boule. Le prototype enchaîne aussitôt l'élan du bras (0,22 s, `elancer` dans le source), puis le vol.
+
+- Une part est voulue : le lancer local attend `startAt = maintenant + 600 ms`, pour que tous les appareils partent ensemble, et rien n'est dessiné pendant cette attente.
+- L'autre part (environ 0,6 s) n'est pas expliquée. À mesurer avec `?mesure` : ajouter au compteur le temps entre le doigt levé et la première image du vol, et le coût de ce qui se passe au lâcher (copie de l'état, envoi, rendus React, premières images du vol).
+
+À faire :
+
+- Au lâcher, le lanceur voit aussitôt l'élan du prototype (0,22 s), puis le vol. Plus d'écran figé.
+- `startAt` = moment du lâcher + 0,22 s : l'élan sert de délai de propagation. Un appareil qui reçoit l'annonce en retard part tout de suite et rattrape le temps perdu (accumulateur, quatre pas au plus par image) ; la suite des pas ne change pas.
+- Supprimer la part non expliquée.
+
+### 2. Le rebond de la plombée
+
+Le lot 6 ter a ajouté le rebond du prototype : une plombée touche le sol, repart de quelques centimètres, puis retombe. Mais la hauteur dessinée (`hauteurDeVol`, dans `vuejoueur.js`) est reconstruite comme si la boule faisait toujours son grand vol depuis le cercle : distance parcourue depuis le cercle plus le vol restant, à la vitesse du moment. Après la chute, la vitesse est faible et la distance grande : la formule donne une cloche de plusieurs mètres. Calculé sur une plombée à 6,5 m : jusqu'à 4,4 m de haut dessinés pendant un rebond qui en fait 4 cm. La caméra de vol, qui monte avec la hauteur de la boule (1,75 m + 0,55 × hauteur), saute avec elle.
+
+À faire : la hauteur d'un rebond se calcule depuis le point où il commence, avec sa propre vitesse verticale (au plus vz²/2g, environ 4 cm). La secousse de la plombée reste celle du prototype.
+
+### Preuves du lot 6 quater
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| La boule part tout de suite | `?mesure` : temps du doigt levé à la boule qui quitte la main, au plus 0,25 s dans Chrome avec le processeur ralenti ×4 ; tableau de ce qui coûte au lâcher, avant et après |
+| Les appareils restent ensemble | deux clients : écart de départ du vol mesuré ; un client qui reçoit l'annonce 0,5 s en retard rattrape et finit au même endroit, au bit près |
+| Le rebond reste au sol | hauteur dessinée et hauteur de la caméra, image par image, pendant une plombée à 6,5 m : la courbe du jeu superposée à celle du prototype, rebond compris (au plus 5 cm) |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | essai de Flavio avec `?mesure` |
+
+## Lot 6 quinquies : ne jamais attendre le réseau, et la caméra du prototype au lâcher
+
+Ajouté le 16 décembre 2026, après le quatrième essai au téléphone (19 h 24, cochonnet, iPhone en 4G avec un VPN actif). À faire avant le lot 7.
+
+Ce qu'on voit sur la vidéo : doigt levé, puis 0,4 s où presque rien ne bouge (l'élan du bras est caché sous les boutons, la caméra reste figée sur la visée), puis d'un coup la caméra a dézoomé et le cochonnet est déjà haut dans son vol.
+
+Deux écarts avec le prototype, qui n'a pas de réseau et ne fige jamais la caméra :
+
+- **Le vol attend encore le réseau.** Le lot 6 quater a fait de l'élan (0,22 s) le délai de propagation, en supposant un aller-retour Firebase plus court. En 4G avec un VPN, il est bien plus long : le vol part en retard, puis rattrape le temps réel en accéléré. D'où le cochonnet qui apparaît déjà en l'air.
+- **La caméra reste figée pendant l'élan,** puis passe d'un coup de la visée au vol. Dans le prototype, dès que le doigt se lève, le zoom revient à 1 en douceur (`G.zoom = lerp(G.zoom, 1, 1 − e^(−3·dt))`) et la caméra glisse vers la caméra de vol, sans saut.
+
+### 1. Le lanceur ne dépend plus du réseau
+
+*Ajout de Flavio, en cours de lot : à la fin d'un lancer, le lanceur relit aussi la partie sur Firebase (`loadGame`) avant de publier l'état et de rendre la main. Même règle : aucune attente réseau ni au début ni à la fin d'un lancer ; les joueurs arrivés pendant le lancer se fusionnent après, sans bloquer l'écran. À prouver avec les 800 ms de latence.*
+
+- Sur l'appareil du lanceur, l'élan puis le vol partent sur l'état local, à l'instant du lâcher, sans attendre aucune lecture ni écriture Firebase. L'annonce et la vérification partent en même temps et se règlent pendant le vol.
+- Si la vérification échoue (l'état local n'était plus à jour, ou un autre appareil a lancé à sa place au même moment), le lancer gagnant, celui de Firebase, remplace proprement le lancer local. Écrire comment, et le prouver.
+- Les autres appareils jouent le lancer reçu dès réception, à vitesse normale depuis le début, sans rattrapage accéléré. Ils ont un peu de retard sur le lanceur ; le résultat reste identique au bit près.
+
+### 2. La caméra du prototype au lâcher
+
+- Dès le lâcher, le zoom revient à 1 avec la loi du prototype, pendant l'élan, et la caméra enchaîne sur la caméra de vol sans rupture.
+- La règle de continuité du lot 6 bis (aucun pas de caméra plus de deux fois plus grand que le précédent) vaut maintenant du lâcher à l'arrêt de la dernière boule, cochonnet compris.
+- La première image du vol montre la boule qui quitte la main, jamais une boule déjà en l'air.
+
+### Preuves du lot 6 quinquies
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Le lanceur n'attend pas le réseau | Chrome, processeur ralenti ×4, 800 ms de latence ajoutée à chaque lecture et écriture Firebase : temps du doigt levé à la boule qui quitte la main, au plus 0,25 s, sur six lancers dont un cochonnet |
+| Le vol n'est jamais rattrapé en accéléré | sur ces six lancers, chez le lanceur et chez un second client : au plus un pas de physique par 1/60 s écoulée, de la première à la dernière image |
+| La caméra ne saute plus | pas de caméra et zoom image par image, du lâcher à l'arrêt : aucun rapport supérieur à 2 ; courbe du zoom superposée à celle du prototype |
+| Un conflit se règle proprement | deux clients qui lancent la même boule à 50 ms d'écart : un seul lancer reste, les deux écrans finissent sur le même état, rien n'est compté deux fois |
+| Rien d'autre n'a cassé | les onze bancs passent |
+| Sur le téléphone | essai de Flavio en 4G, avec et sans VPN, avec `?mesure` |
+
+## Lot 6 sexies : c'est Firebase qui dit qui a lancé le premier
+
+Ajouté le 16 décembre 2026, 23 h, à la vérification du lot 6 quinquies (ab3a477). Petit lot, à faire avant le lot 7.
+
+**Livré le 17 décembre 2026 (commits 91aab6f à 6135f9f), en ligne.** Écarts avec le texte ci-dessous : la place de la réservation est `petanque/lancers-<code>/<version>` et non hors de `petanque/`, parce que les règles de la base n'ouvrent que cette branche ; la preuve sur la vraie base a été faite dans Chrome, il reste Safari sur iPhone. Résultats dans BACKLOG.md.
+
+Le lot 6 quinquies est vérifié : onze bancs, plus aucune attente réseau dans le chemin du lancer, plus de rattrapage. Il reste un trou dans le départage de deux lancers concurrents.
+
+**Le trou.** Après sa publication, le lanceur relit la partie et n'adopte l'état de Firebase que si `frais.rev > st.rev`. Or `rev` est l'heure du téléphone qui écrit, alors que c'est la dernière écriture arrivée chez Firebase qui l'emporte, et les deux ordres ne coïncident pas toujours. Exemple : A (4G + VPN, 800 ms) écrit à 3,00 s, B (wifi, 50 ms) à 3,05 s. L'écriture de B arrive la première, celle de A la dernière : Firebase garde A. B relit aussitôt, retrouve son propre état et n'adopte rien ; quand l'état de A lui arrive par le flux, `integrer` l'ignore (3,00 < 3,05). B reste sur sa boule, Firebase et A sur l'autre. Même chose si les horloges des deux téléphones sont décalées de plus que l'écart entre les deux lancers. Le test à 50 ms est passé parce que les deux clients avaient la même latence.
+
+Ce cas arrive en vrai : le lancer automatique d'un absent (par un autre appareil, 4 s après la fin du chrono) contre l'absent qui lance au dernier moment ; un bot lancé par l'hôte pendant qu'un autre appareil, passé la grâce de 3 s, le lance aussi. Depuis le lot 6 quinquies, la fenêtre de conflit est la latence du réseau : jusqu'à une seconde en 4G avec un VPN.
+
+**La règle : le premier arrivé chez Firebase gagne, et c'est Firebase qui le dit, pas les horloges.**
+
+- Au lâcher, en même temps que l'annonce et sans l'attendre, l'appareil réserve la boule : une écriture qui ne réussit que si la place est vide (`if-match: null_etag`, requête conditionnelle de l'API REST), à une clé propre au tapis de départ (par exemple la `rev` de l'état d'où part le lancer), hors du nœud de la partie que `saveGame` réécrit en entier.
+- Réservation obtenue : rien ne change.
+- Réservation refusée (412) : l'appareil n'écrit plus rien pour ce lancer. Dès qu'il le sait, il arrête son vol et joue celui du gagnant depuis le début, à vitesse normale, comme un second client. Un mot à l'écran : « {nom} a lancé en même temps : c'est son lancer qui compte. »
+- Si la réponse n'est pas arrivée à l'arrêt : l'état s'affiche et la main est rendue comme aujourd'hui ; la publication part quand la réponse arrive.
+- La comparaison `frais.rev > st.rev` disparaît. La fusion des joueurs arrivés pendant le lancer reste.
+- La `rev` d'un commit dépasse toute version reçue, même une annonce ignorée pendant le vol : aucun appareil ne doit pouvoir ignorer le commit du gagnant.
+- D'abord, vérifier sur la vraie base, depuis Safari sur iPhone et depuis Chrome, qu'une écriture avec `if-match` passe (le navigateur doit avoir le droit d'envoyer cet en-tête) et que les règles de la base autorisent la clé choisie. Sinon, autre réservation : chaque appareil ajoute une entrée datée par le serveur (`{".sv": "timestamp"}`), relit après sa propre écriture, et la plus ancienne gagne.
+- Les réservations d'une partie sont effacées à la nouvelle partie.
+
+### Preuves du lot 6 sexies
+
+| Ce qui doit être prouvé | Preuve |
+| --- | --- |
+| Deux lancers concurrents finissent pareil partout | sur la vraie base, deux onglets Chrome avec le vrai flux temps réel et une latence ajoutée par onglet (800 ms pour A, 50 ms pour B) ; écart de 50 ms dans un sens, puis dans l'autre ; puis les mêmes avec l'horloge de B avancée de 2 s. Dans les quatre cas, A, B et un troisième onglet finissent sur l'état de Firebase : une seule boule de plus, un seul décompte de moins |
+| Le lanceur n'attend toujours pas le réseau | les mesures du lot 6 quinquies (doigt levé → boule qui quitte la main), refaites |
+| Rien d'autre n'a cassé | les onze bancs passent |

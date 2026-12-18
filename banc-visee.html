@@ -539,8 +539,9 @@ window.BANC.mesurer = () => {
 window.TXT = () => [...new Set(Array.from(document.querySelectorAll("div"))
   .map(x => x.textContent.trim()).filter(t => t && t.length < 70))];
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
-<script>document.write('<script src="app.js?' + Date.now() + '"><\/script>')</script>
+<!-- Le banc charge LE JEU COMPILÉ de `dist/`, React embarqué : plus aucune
+     balise vers un autre site. Il faut donc `npm run build` avant de s'en
+     servir. -->
+<script>document.write('<script src="dist/app.js?' + Date.now() + '"><\/script>')</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Les neuf figures du village (lot 1 de mission-parcours-figure.md).
-// Les tracés viennent de docs/maquette-choix-figure.html, qui fait foi pour
+// Les tracés viennent de reference/maquettes/maquette-choix-figure.html, qui fait foi pour
 // la galerie ; seule la couleur du torse est rendue variable, c'est le polo.
 // Le couvre-chef choisi se pose PAR-DESSUS celui de la figure.
 import React from "react";

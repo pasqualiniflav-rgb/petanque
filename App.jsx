@@ -1729,7 +1729,7 @@ function bandeDecor() {
   return cv;
 }
 
-// ---------- Direction artistique (DESIGN.md) ----------------------
+// ---------- Direction artistique (reference/ecrans/DESIGN.md) ----------------------
 // « Le boulodrome de 1962 » : plaques émaillées crème à liseré bleu nuit,
 // boutons imprimés à ombre dure, chiffres Oswald, titres Alfa Slab One.
 // Les valeurs viennent des maquettes validées, reprises telles quelles.
@@ -1998,6 +1998,16 @@ function Didacticiel({ fermer }) {
 // Le compteur de fluidité : une plaque minuscule en haut à droite, qui
 // n'apparaît QUE si l'adresse porte `?mesure`. Images par seconde et pire
 // image sur les deux dernières secondes, plus le coût du dessin.
+// D'OÙ VIENT LE JEU CHARGÉ : la branche et le commit, posés à la compilation
+// par `src/outils/batir.mjs`. C'est ce qui permet de dire, en regardant
+// l'iPhone, si l'on essaie bien la bonne branche — chaque branche ayant son
+// adresse depuis la découpe. Le `typeof` garde les bancs : eux compilent sans
+// ce réglage, et lisent alors « inconnu ».
+const VERSION_JEU = (() => {
+  try { return typeof PETANQUE_VERSION === "string" ? JSON.parse(PETANQUE_VERSION) : null; }
+  catch { return null; }
+})();
+
 function Compteur() {
   const S = styles;
   const [v, setV] = React.useState(null);
@@ -2011,8 +2021,10 @@ function Compteur() {
     return () => clearInterval(id);
   }, []);
   if (!MESURE.actif) return null;
+  const provenance = VERSION_JEU ? `${VERSION_JEU.branche} ${VERSION_JEU.commit}` : "version inconnue";
   return (
     <div style={S.compteur}>
+      {provenance + " · "}
       {v ? `${v.ips.toFixed(0)} i/s · pire ${v.pire.toFixed(0)} ms · dessin ${v.cout.toFixed(1)} ms`
             + (v.depart !== null && v.depart !== undefined ? ` · départ ${v.depart.toFixed(0)} ms` : "")
          : "mesure…"}
@@ -4368,7 +4380,7 @@ export default function Petanque() {
           peut pas atteindre un autre écran. Plaque émaillée, 1,5 s. */}
       {retour && <div style={S.retourGeste}>{retour}</div>}
       {/* La ligne d'aide du geste, en plaque discrète EN HAUT du terrain :
-          le budget vertical de DESIGN.md §5 ter ne laisse pas un pixel à la
+          le budget vertical de reference/ecrans/DESIGN.md §5 ter ne laisse pas un pixel à la
           rangée de boutons, et le bas de l'image appartient au joueur. Elle
           accompagne le didacticiel ; passé lui, elle attend qu'on la
           demande dans les options. */}
