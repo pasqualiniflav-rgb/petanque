@@ -43,11 +43,11 @@ Mesuré le 18 décembre sur le commit eb8a13c.
 Avant de coder, écrire et montrer à Flavio :
 
 - pour chaque section d'`App.jsx` et de `vuejoueur.js`, et pour chaque fonction interne du composant, le module où elle va ;
-- ce que contient chaque contrat (l'état d'une partie, un coup, les réglages chiffrés) ;
+- ce que contient chaque contrat (l'état d'une partie, un coup, les réglages en chiffres) ;
 - les imports qui tourneraient en rond, et comment ils sont évités ;
 - la façon de donner une adresse d'essai à chaque branche, ce que Flavio doit cliquer pour cela, et la preuve que c'est gratuit pour un dépôt public, vérifiée sur les pages de GitHub et non de mémoire ;
 - ce qui ne peut pas être prouvé identique par une mesure, et comment ce sera vérifié ;
-- si le lot 8 (les chocs, dans `physique`) peut démarrer sur sa branche dès la fin de la livraison 2. Flavio décide.
+- ~~si le lot 8 (les chocs, dans `physique`) peut démarrer sur sa branche dès la fin de la livraison 2.~~ **Tranché le 18 décembre : non.** Le lot 8 porte la hauteur dans l'état partagé, donc il change un contrat, donc il se fait seul sur `main` (règle 1 d'`ARCHITECTURE.md`) ; il change aussi l'empreinte à dessein, et déborde sur `sol` et `son`. Le lot 8 et le lot 9 attendent la fin de la découpe.
 
 ## Les livraisons
 
@@ -56,6 +56,7 @@ Avant de coder, écrire et montrer à Flavio :
 Avant de toucher à quoi que ce soit, enregistrer dans `reference/decoupe/` :
 
 - la sortie de `tests/empreinte.js` et celle des neuf autres bancs ;
+- **l'empreinte de partie**, un banc neuf (`tests/empreinte-partie.js`, le onzième) : il rejoue par script la même partie que le journal des écritures ci-dessous et imprime en hexadécimal le tapis après chaque lancer et les scores après chaque mène. `tests/empreinte.js` prouve que le LANCER ne bouge pas ; celui-ci prouve que le TOUR DE JEU ne bouge pas — `makeBodies`, `noterTapis`, `scoreMene`, la fin de mène — et c'est lui qui attrapera une erreur de rebranchement aux livraisons 3 à 5. Le hasard lui est donné en paramètre : les sept `Math.random` de la logique du jeu prennent une source en paramètre, `Math.random` par défaut, donc le tirage du jeu ne change pas d'un iota ;
 - pour une partie jouée par script dans `banc-visee.html` (créer, rejoindre, lancer le cochonnet, trois lancers, une fin de mène), le journal des écritures (`BANC.journal`) ;
 - une capture 390 × 844 de chaque écran, horloge figée : l'accueil, le salon à 2 et à 3 équipes, le jeu aux cinq moments de la planche (repos, main posée, vol, arrivée, plombée loin), la tournée, la fin, l'aide, le didacticiel ;
 - les chiffres de `?mesure` dans Chrome, processeur ralenti ×4, sur six lancers.
@@ -127,7 +128,8 @@ Les écrans restent ceux d'aujourd'hui, à l'identique. Leur refonte est la miss
 
 | Ce qui doit être prouvé | Preuve |
 | --- | --- |
-| Le lancer n'a pas bougé | `tests/empreinte.js` : même sortie, bit pour bit ; les dix bancs passent |
+| Le lancer n'a pas bougé | `tests/empreinte.js` : même sortie, bit pour bit ; les onze bancs passent (les dix d'avant, plus l'empreinte de partie) |
+| Le tour de jeu n'a pas bougé | `tests/empreinte-partie.js` : même tapis après chaque lancer, mêmes scores après chaque mène, bit pour bit |
 | Ce qui s'écrit dans Firebase n'a pas bougé | le journal des écritures de la partie jouée par script : mêmes écritures, même ordre, même contenu, aux heures et aux jetons tirés au hasard près |
 | Les écrans n'ont pas bougé | les captures, horloge figée : identiques au pixel ; sinon l'écart est montré et expliqué |
 | Le jeu n'est pas plus lent | `?mesure`, mêmes conditions : pas de couche plus coûteuse ; le poids du jeu compilé est donné, avec la part de React |
@@ -150,7 +152,7 @@ Les écrans restent ceux d'aujourd'hui, à l'identique. Leur refonte est la miss
 Les sessions reprennent, en parallèle, selon `ARCHITECTURE.md` :
 
 - le lot 7, livraisons 4 et 5 : la couche 3D, dans `sol` ;
-- le lot 8 (les chocs) puis le lot 9 (le terrain à lire, avec `terrain`), dans `physique`, l'un après l'autre ;
+- le lot 8 (les chocs) puis le lot 9 (le terrain à lire), l'un après l'autre et **jamais pendant la découpe** : chacun traverse plusieurs modules (`contrats`, `physique`, `sol`, `terrain`), donc chacun les déclare tous au départ et commence par le contrat, seul sur `main` (règle 1 d'`ARCHITECTURE.md`) ;
 - les écrans de la v1 (mission-ecrans-v1.md), dans `socle` puis dans `ecrans` ;
 - l'app, dans `app/`.
 

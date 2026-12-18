@@ -54,7 +54,7 @@ Ce sont les fichiers que tous les modules utilisent. Ils sont petits et changent
 
 | Dossier | Ce qu'il contient |
 | --- | --- |
-| `contrats` | Les formes échangées : l'état d'une partie, un coup, le fichier des réglages chiffrés |
+| `contrats` | Les formes échangées : l'état d'une partie, un coup, le fichier des réglages en chiffres |
 | `camera` | La caméra unique, que toutes les couches reçoivent à chaque image |
 | `boucle` | Ce qui se passe quand quelqu'un lance, chez lui et chez les autres : l'élan, le vol, l'arrivée, le retour de la caméra. Une seule boucle d'images, hors de React. Elle dessine une liste de couches sans les connaître |
 | `socle` | Les couleurs, les polices, les boutons et les pièces communes des écrans |
@@ -62,7 +62,7 @@ Ce sont les fichiers que tous les modules utilisent. Ils sont petits et changent
 
 ## Les règles du travail en parallèle
 
-1. **Une session, un module, une branche.** La branche s'appelle `module/sujet`, par exemple `decor/lavande`.
+1. **Une session, un module, une branche.** La branche s'appelle `module/sujet`, par exemple `decor/lavande`. Une mission qui traverse plusieurs modules les déclare TOUS au départ, et personne d'autre ne travaille dans ces modules pendant ce temps. Si elle change un contrat, elle commence par là, seule, sur `main` (règle 4), et ne touche aux modules qu'ensuite. Exemple : les lots 7, 8 et 9 se suivent et traversent `contrats`, `physique`, `sol` et `terrain`.
 2. **Une session n'écrit que dans le dossier de son module.** S'il lui faut un changement ailleurs, elle s'arrête et le dit à Flavio. Elle ne le fait pas.
 3. **Un module n'utilise un autre module que par sa porte d'entrée** (son fichier `index.js`), jamais par ses fichiers internes.
 4. **Le tronc commun ne se modifie que sur `main`**, par une seule session, quand rien d'autre n'est en cours. Les branches ouvertes reprennent `main` ensuite.
@@ -70,7 +70,7 @@ Ce sont les fichiers que tous les modules utilisent. Ils sont petits et changent
 6. **Chaque module porte ses tests et sa notice.** Une commande lance tous les tests. Une branche ne se fusionne que si les tests passent, si les frontières sont respectées (règles 2 et 3, vérifiées par un script) et si elle n'a touché que son dossier.
 7. **Une copie du dépôt par session** sur le Mac de Flavio, sinon les sessions s'écrasent.
 
-Ce qui ne se fait pas en parallèle : deux sessions sur le même module, et tout changement du tronc commun. Exemple avec la file du 18 décembre : le décor, les personnages, les écrans et l'app avancent ensemble ; le lot 8 (les chocs) et le lot 9 (le terrain à lire) touchent tous les deux `physique`, donc ils se suivent.
+Ce qui ne se fait pas en parallèle : deux sessions sur le même module, et tout changement du tronc commun. Exemple avec la file du 18 décembre : le décor, les personnages, les écrans et l'app avancent ensemble ; le lot 7 (la couche 3D), le lot 8 (les chocs) et le lot 9 (le terrain à lire) traversent chacun plusieurs modules et se partagent `contrats`, `physique`, `sol` et `terrain`, donc ils se suivent.
 
 ## Le rangement du dépôt
 
@@ -116,7 +116,7 @@ Dans l'ordre. Chaque étape est une mission à part.
 - Le moment de l'étape A : avant ou après TestFlight.
 - Où vivent les comptes, les classements et les objets achetés : dans la base actuelle ou dans l'autre base de Firebase. Dans la mission du serveur.
 - Le code hérité : la migration des anciens terrains, la seconde charte, l'ancien décor en bande, l'ancien didacticiel. La découpe déplace sans rien supprimer et dresse la liste ; Flavio dit ce qui part.
-- Le jour où le dépôt passe en privé, la page du jeu quitte GitHub Pages pour un hébergement gratuit (celui de Firebase, dans le projet existant). La découpe le prépare : le jeu compilé devient un dossier qu'on pose où l'on veut.
+- Le jour où le dépôt passe en privé, la page du jeu quitte GitHub Pages pour un hébergement gratuit (celui de Firebase, dans le projet existant). La découpe le prépare : le jeu compilé devient un dossier qu'on pose où l'on veut. **Et de toute façon avant le commerce** : les conditions de GitHub interdisent d'utiliser Pages pour un site qui vend (« *not intended for or allowed to be used as a free web hosting service to run your online business, e-commerce site* », vérifié le 18 décembre 2026). La page du jeu déménage donc chez Firebase au plus tard quand le jeu devient commercial — c'est-à-dire avant l'étape D.
 
 ## Ce que ce document modifie ailleurs
 
