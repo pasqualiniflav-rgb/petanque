@@ -33,7 +33,8 @@ Six questions étaient posées. Voici les six réponses, dans l'ordre.
 | 173–177 | `BANDE_H`, `BANDEAU_BAS`, `decorLargeur` | `decor` |
 | 187–257, 330–333 | `PX_METRE`, `TER`, `TERRAINS`, `TERRAIN_UNIQUE`, `ANCIENS_TERRAINS`, `terrainDe`, `departDe`, `pxParMetre` (463) | `terrain` |
 | 194–198 | `COTES_DU_GESTE` | `lancer` |
-| 201–219 | `TEAMS`, `TEAM_COLORS`, `TEAM_NAMES`, `CIBLES`, `TARGET`, `cibleDe` | `contrats` |
+| 201–219 | `TEAMS`, `TEAM_NAMES`, `CIBLES`, `TARGET`, `cibleDe` | `contrats` |
+| 202 | `TEAM_COLORS` | `socle/couleurs.js` |
 | 204 | `CRIS` | `son` |
 | 208–214 | `POLL_MS`, `TEMPS_LANCER_DONNEE`, `TEMPS_TOURNEE`, `TEMPS_PAUSE`, `PAUSE_ALERTE` | `contrats` (réglages en chiffres) |
 | 219 | `estApp` | `outils` |
@@ -57,9 +58,24 @@ Six questions étaient posées. Voici les six réponses, dans l'ordre.
 | 2027–2079 | `PanneauAide` | `ecrans/aide` |
 | 4526–fin | `styles` | `socle` |
 
+Les quatre petites fonctions de calcul déjà en double entre `App.jsx` et
+`vuejoueur.js` — `lerp` (665 et 23), `smooth` (666), `clamp` (23), `dist` (337)
+— rejoignent `rotY` (38) dans **`outils/maths.js`**, pur, **une seule copie
+pour tout le dépôt** (tranché par Flavio). J'y ai ajouté `smooth` et `dist`,
+qui n'étaient pas nommés mais sont de la même nature ; dites-le si vous
+préférez les laisser où ils sont.
+
 `figures.jsx` se coupe en deux : les listes et `figureValide` → `contrats` ;
 `Portrait` et les dessins → `personnages`. `chartes.js` part entier dans
-`contrats` (données pures, aucun React). `decor.js` → `decor`.
+**`socle/couleurs.js`** (données pures, aucun React), avec `TEAM_COLORS` et les
+couleurs nommées `CREME`/`NUIT`/`PASTIS`. `decor.js` → `decor`.
+
+**Le partage `contrats` / `socle`** (tranché par Flavio) : `contrats` ne garde
+que ce dont le moteur et le futur serveur du classé ont besoin — `TEAMS`,
+`TEAM_NAMES`, les cibles, les nombres partagés, le catalogue des figures.
+Toutes les couleurs vont dans `socle`. Un serveur qui compte des points n'a
+rien à faire d'une teinte ; et le jour où une charte change, rien du moteur
+n'est touché.
 
 ### `vuejoueur.js` (723 lignes)
 
@@ -72,9 +88,9 @@ Six questions étaient posées. Voici les six réponses, dans l'ordre.
 | 228–250 | `effetsNeufs`, `semerPoussiere`, `majEffets` | `sol` |
 | 325–432 | `lesCailloux`, `dessinerTerrain`, `ombreBoule`, `dessinerBoule` | `sol` |
 | 30–36, 434–526 | `POSES`, `membre`, `dessinerJoueur` | `personnages` |
-| 528–628 | `vuePartagee`, `ouvrirCouche`, `mesureur`, `dessinerCoucheDecor`, `dessinerCoucheSol`, `dessinerCoucheDevant` | `boucle` (l'enveloppe) ; chaque couche appelle son module |
+| 528–628 | `vuePartagee` → `boucle` ; `ouvrirCouche` → le `monter` de **chaque couche** (voir point 3) ; `mesureur` → `outils` ; `dessinerCoucheDecor`/`Sol`/`Devant` → le `dessiner` de `decor`/`sol`/`sol` | `boucle` ne garde que l'enveloppe |
 | 630–723 | `RAYON_CIBLE`, `polygoneTerrain`, `dessinerVisee` | `lancer` |
-| 22–23, 38 | `clamp`, `lerp`, `rotY` | recopiés dans chaque module qui s'en sert |
+| 22–23, 38 | `clamp`, `lerp`, `rotY` | **`outils/maths.js`**, une seule copie |
 
 ### Le composant `Petanque` (lignes 2081 à 4522)
 
@@ -83,10 +99,11 @@ Six questions étaient posées. Voici les six réponses, dans l'ordre.
 | `camera` | `camRef`, `lastRef`, `dtCamera`, `RETOUR_CAMERA`, `suiviRef`, `retourRef`, `boucleCamRef`, `camPrecRef`, `vitCamRef`, `noterVitesseCamera`, `avancerCamera`, `cameraPosee`, `camToursRef`, `boucleCamera`, `animerCamera`, `lancerRetourCamera` |
 | `boucle` | `ELAN`, `elanRef`, `boucleElanRef`, `lancerElan`, `armerCameraElan`, `arreterElan`, `pasElan`, `gesteRenduRef`, `peindre`, `optsCouches`, `dessinerRef`, `lancerAnimationReplay`, et la boucle d'images contenue dans `throwBoule` |
 | `sol` | `effetsRef`, `tracesRef`, `avantPas`, `apresPas` (les trous, les sillons, la poussière, la secousse demandée) |
+| `partie` (ce qui **décide**) | `gel`, `gelRef`, et les déclencheurs `autoLancerRef`, `botRef`, `tourneeBotRef`, `tourneeExpRef`, avec les compteurs de temps qui les alimentent : `tourVuRef`, `tourDepuisRef`, `pauseDepuisRef`, `tourneeVueRef`, `tourneeDepuisRef`, `enCoursVuRef`, `enCoursDepuisRef`, `ecouleMs` |
 | `partie` | `gameRef`, `replayedRef`, `revVueRef`, `etrangersRef`, `dernierVolRef`, `meIdRef`, `seenTourneeRef`, `animatingRef`, `refreshRef`, `poserAnimating`, `verifierGel`, `figer`, `rattraper`, `integrer`, `refresh`, `join`, `mutate`, `pickTeam`, `ajouterBot`, `retirerBot`, `entrerEnJeu`, `remplacerParBot`, `laisserJoueur`, `mettreEnPause`, `reprendre`, `pauseExpireeRef`, `reprendreMain`, `setBoules`, `setSansTournee`, `setSansCris`, `setCible`, `changerFigure`, `changerNumero`, `start`, `resetGame`, `offrirTournee`, `perdreLancer`, `publierLancer`, `commit`, `codeDuLien`, `saisirCode`, `creerPartie`, `partager`, `quitter`, le flux et le sondage |
 | `lancer` | `coup`, `viseeRef`, `viseeRev`, `majVisee`, `coupDuTour`, `focDeVisee`, `terrainDuDoigt`, `ecranDeCible`, `viser`, `etatDeVisee`, `aideDuGeste`, `boucleRef`, `boucleVisee`, `demarrerBoucle`, `posCanvas`, `donneeDown`, `donneeMove`, `donneeUp`, `surPointerDown/Move/Up/Cancel` |
 | `son` | `cigales`, `ambiance`, `basculerCigales`, `basculerAmbiance`, `criCompteurRef`, `tenantRef` |
-| `ecrans/jeu` | `plaque`, `scoresAvant`, `scoresVusRef`, `cri`, `criTimerRef`, `crier`, `messageChrono`, `chronoTimerRef`, `direChrono`, `retour`, `retourTimerRef`, `direRetour`, `cadreRef`, `bandeRef`, `largeurVue`, `largeurBande`, `gel`, `gelRef`, les trois `canvas*Ref`, `decorVuRef`, `rail`, `verreGrave`, `flanc`, `ligneCentre`, `capacite`, `enPastilles`, `restantes`, `nomCourt`, `nomLong`, `NOMS_GRAVES`, `trois`, `crans`, `railH`, `railPas`, `railTop`, `scoreDe`, `nomTour`, `turnPlayer`, `absentAProposer`, `pointLive`, `equipes`, `chrono`, les compteurs de temps (`tourVuRef`, `tourDepuisRef`, `pauseDepuisRef`, `tourneeVueRef`, `tourneeDepuisRef`, `enCoursVuRef`, `enCoursDepuisRef`, `ecouleMs`, `resteTemps`, `tourneeReste`, `pauseReste`), et les déclencheurs `autoLancerRef`, `botRef`, `tourneeBotRef`, `tourneeExpRef` |
+| `ecrans/jeu` (ce qui **affiche**) | `plaque`, `scoresAvant`, `scoresVusRef`, `cri`, `criTimerRef`, `crier`, `messageChrono`, `chronoTimerRef`, `direChrono`, `retour`, `retourTimerRef`, `direRetour`, `cadreRef`, `bandeRef`, `largeurVue`, `largeurBande`, les trois `canvas*Ref`, `decorVuRef`, `rail`, `verreGrave`, `flanc`, `ligneCentre`, `capacite`, `enPastilles`, `restantes`, `nomCourt`, `nomLong`, `NOMS_GRAVES`, `trois`, `crans`, `railH`, `railPas`, `railTop`, `scoreDe`, `nomTour`, `turnPlayer`, `absentAProposer`, `pointLive`, `equipes`, `chrono`, et les seuls décomptes affichés : `resteTemps`, `tourneeReste`, `pauseReste` |
 | `ecrans/accueil` | lignes 3972–4014, `name`, `code`, `saisirCode` (l'écran) |
 | `ecrans/salon` | lignes 4016–4182, `galerie`, `reglagesOuverts` |
 | `ecrans/fin` | la branche `finished` du rendu |
@@ -94,6 +111,18 @@ Six questions étaient posées. Voici les six réponses, dans l'ordre.
 | `ecrans/reglages` | `charte`, `choisirCharte`, `options`, `CH`, `ligneAide`, `choisirLigneAide`, `niveauBot`, `basculerPleinEcran`, `pleinEcranPossible`, `outils` |
 | `socle` | `S`, `notice`, `busy`, `styles` |
 | reste dans `App.jsx` | `screen`, `game`, `meId`, `animating`, `me`, `meneur`, `isHost`, `turnId`, `myTurn`, `cleTour`, `enPause`, `peutLancer`, `cochToThrow`, `ivresseNiveau`, `T` — l'état dérivé et le choix de l'écran, rien d'autre |
+
+**Ce qui décide va dans `partie`, ce qui affiche reste dans `ecrans/jeu`**
+(tranché par Flavio). Le lancer automatique du chrono, le coup d'un bot,
+la tournée d'un bot et l'expiration d'une tournée ne sont pas de l'affichage :
+ce sont des décisions, qui écrivent dans la partie. Elles partent donc dans
+`partie` avec les compteurs qui les déclenchent, et `ecrans/jeu` ne garde que
+les trois décomptes qu'il peint. Deux raisons, et la seconde est la plus
+importante : **la refonte de l'écran de jeu (mission des écrans de la v1) ne
+doit pas pouvoir casser le lancer automatique ni les bots** — après la
+livraison 5, une session `ecrans/` ne pourra littéralement plus les atteindre ;
+et **le serveur du classé en aura besoin** (étape C), puisque c'est lui qui
+fera jouer les bots et expirer les tours, sans aucun écran.
 
 **`throwBoule` (3273–3513, 240 lignes) est la seule fonction coupée en
 trois** : la décision et le tirage du point de chute → `lancer` ; la boucle
@@ -215,14 +244,40 @@ moteur.
 **d) `vuejoueur` → `chartes.js` (existe, ligne 11).** Les trois couches
 résolvent `charteDe(charte)` elles-mêmes.
 *Évité ainsi* : `chartes.js` est de la donnée pure, sans React. Il part entier
-dans **`contrats`**, et aucune signature ne change.
+dans **`socle/couleurs.js`**, et aucune signature ne change.
+
+**Ce que la décision sur les couleurs demande au script des frontières.**
+`socle` contient aussi des composants React (`Ico`, `Verre`, `styles`…). Si le
+script interdisait tout import de `socle` depuis le moteur, `dessinerVisee`
+(dans `lancer`) ne pourrait plus lire sa charte. La règle exacte est donc :
+**un module du moteur peut importer un fichier du tronc commun à condition que
+ce fichier soit lui-même sans React, sans navigateur et sans réseau** — ce que
+le script vérifie de proche en proche, et non sur le seul nom du dossier.
+`socle/couleurs.js` passe, `socle/index.js` non. C'est aussi ce qui autorise
+`outils/maths.js` partout.
 
 **Le reste est à sens unique et le reste** : `partie → regles, terrain,
 contrats` ; `bot → regles, lancer, physique, terrain` ; `boucle → camera,
 physique` et **rien d'autre** — les couches lui sont *données* par
-`ecrans/jeu` sous forme d'une liste `{ dessiner, parPas? }`, ce qui est la
-seule façon de garder dans `sol` les traces et la poussière que la boucle
-appelle après chaque pas, sans que la boucle les connaisse. `son` est appelé de
+`ecrans/jeu` sous forme d'une liste de couches, ce qui est la seule façon de
+garder dans `sol` les traces et la poussière que la boucle appelle après chaque
+pas, sans que la boucle les connaisse. **Une couche monte elle-même son
+canvas** (tranché par Flavio) :
+
+```
+{ monter(canvas),   // la couche prend le canvas et ouvre SON contexte
+  dessiner(v, …),   // une image
+  parPas?(corps, T) // après chaque pas de physique, si la couche en a besoin
+}
+```
+
+C'est `monter` qui porte la décision : `ouvrirCouche` (`vuejoueur.js` 547), qui
+fait aujourd'hui le `getContext("2d")` et la mise à l'échelle de la densité,
+n'entre donc **pas** dans `boucle` — il se recopie dans le `monter` de chaque
+couche. **`sol` pourra ainsi passer du 2D à WebGL (suite du lot 7) sans
+toucher une ligne de `boucle` ni d'`ecrans/jeu`** : `ecrans/jeu` crée les trois
+balises `<canvas>` et les donne, `boucle` les fait suivre, et seule la couche
+sait ce qu'elle en fait. `son` est appelé de
 la même façon, par rappel.
 
 ---
@@ -311,9 +366,13 @@ vérifierai par un vrai essai à la livraison 1 plutôt que de l'affirmer ici.
 | Les constructions | « *The use of standard GitHub-hosted runners is free: In public repositories* » ([facturation d'Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)) — le dépôt est public et le reste (règle 8) |
 | La taille | « *Published GitHub Pages sites may be no larger than 1 GB* » ; bande passante 100 Go par mois, souple ([les limites](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)) |
 
-Le site pèsera quelques Mo par branche (les deux `.mp3` font 2,6 Mo à eux
-seuls) : on tient largement, mais **il faut les servir une seule fois**, depuis
-la racine, et non les recopier sous chaque branche. L'ouvrage le fera.
+**Chaque branche publie un `dist/` complet, les sons compris.** Pas de
+mutualisation des `.mp3` depuis la racine, même si c'était tentant pour le
+poids : une branche du module `son` ne pourrait alors pas s'essayer à son
+adresse, et surtout le jeu d'une branche ne serait plus le même que celui de
+`main` — ce qui retirerait tout son sens à l'essai. Le compte tient largement :
+2,6 Mo de sons par branche, et quelques centaines de Ko pour le reste, contre
+1 Go de plafond. Même à dix branches ouvertes on est à 3 % du plafond.
 
 **Un point à retenir pour plus tard, pas pour maintenant.** Les conditions de
 GitHub disent aussi que Pages « *is not intended for or allowed to be used as a
