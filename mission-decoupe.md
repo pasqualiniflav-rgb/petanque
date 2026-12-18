@@ -69,6 +69,7 @@ Le code du jeu ne bouge pas.
 - Un robot compile à chaque envoi. `main` est publié à l'adresse actuelle du jeu, qui ne change pas : https://pasqualiniflav-rgb.github.io/petanque/. Chaque autre branche est publiée à sa propre adresse, sous `/petanque/b/<branche>/`. Les liens de partie existants continuent de marcher.
 - Les pages de banc chargent le jeu compilé du dossier `dist/`.
 - `ARCHITECTURE.md` à la racine (fourni par Flavio), et un `CLAUDE.md` d'une page : la carte des dossiers, les commandes, les règles du travail en parallèle, et la consigne de lire la notice du module avant d'y travailler.
+
 **Le rangement du dépôt** (précisé le 18 décembre, 16 h, à la demande de Flavio). Le but : une session ne lit que ce qui sert à son module.
 
 - **Une racine courte** : `package.json`, `CLAUDE.md`, `ARCHITECTURE.md`, `A-RETIRER.md`, les fichiers que GitHub et le robot exigent à cet endroit, et les dossiers. Le code du jeu y reste jusqu'à la livraison 2, puis part sous `src/`.
