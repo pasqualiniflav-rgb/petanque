@@ -19,13 +19,18 @@ Mesuré le 18 décembre sur le commit eb8a13c.
 - `vuejoueur.js` (723 lignes) mêle la caméra, la projection, la poussière, le sol, les boules, le joueur et le dessin de la visée. `decor.js`, `figures.jsx` et `chartes.js` sont déjà à part.
 - 10 bancs dans `tests/` (les missions précédentes disent encore « onze »), qui importent depuis `../App.jsx` et `../vuejoueur.js`. Trois pages de banc (`banc-visee.html`, `banc-deux-clients.html`, `banc-concurrents.html`) chargent `app.js` et React depuis un autre site.
 - Pas de `package.json`. `app.js` compilé est rangé dans le dépôt. GitHub Pages sert la racine de `main`.
+- Le dépôt compte 282 fichiers, dont 36 à la racine.
+  - 72 captures (12 Mo). Aucune n'est citée par le code, les tests ou les bancs. Ce sont les preuves des lots 2 à 6, clos, sauf `l3-decor.png` qui est du lot 7.
+  - 153 fichiers de référence, encore utiles : 68 pour les écrans, 71 pour les personnages, 14 pour le sol en 3D.
+  - 264 Ko de notes : `BACKLOG.md` (145 Ko), `mission-lancer-donnee.md` (67 Ko, les lots 1 à 9 dans le désordre, dont seuls les lots 7, 8 et 9 sont ouverts), `BUILD.md` (20 Ko).
+  - Des maquettes en double, à la racine et dans `docs/`.
 
 ## Règles
 
 1. **Rien ne change pour le joueur.** Ni l'image, ni le geste, ni la physique, ni le chrono, ni ce qui s'écrit dans Firebase, ni l'ordre dans lequel cela s'écrit. Une partie en cours avant une livraison se charge et se termine après.
 2. **On déplace, on ne réécrit pas.** Le corps d'une fonction part tel quel dans son nouveau fichier. Sont permis : les imports et les exports, et un paramètre à la place d'une variable que la fonction lisait autour d'elle. Aux livraisons 3 à 5, où il faut rebrancher, les lignes de logique restent les mêmes partout où c'est possible.
 3. **Un défaut trouvé en chemin est noté, pas corrigé.** Il va dans la notice du module concerné.
-4. **Rien n'est supprimé.** Ce qui semble mort (la migration des anciens terrains, la seconde charte, l'ancien décor en bande, les doublons de `docs/`) est listé dans `A-RETIRER.md`, avec la preuve que rien ne s'en sert. Flavio décide.
+4. **Rien n'est supprimé.** Ce qui semble mort (la migration des anciens terrains, la seconde charte, l'ancien décor en bande, les doublons de `docs/`, les captures des lots clos) est listé dans `A-RETIRER.md`, avec la preuve que rien ne s'en sert. Flavio décide.
 5. **Les tests suivent leur module.** Aucun test n'est affaibli ni retiré. Un test ne change que pour son chemin d'import.
 6. **Une seule session écrit dans le dépôt.** Seule exception : la session de l'app (mission-app.md), sur sa branche et dans `app/`, à partir de la fin de la livraison 1.
 7. **Chaque livraison se pousse en ligne et s'essaie sur l'iPhone de Flavio avant la suivante.** Des commits petits, un par déplacement, pour pouvoir revenir en arrière.
@@ -64,7 +69,18 @@ Le code du jeu ne bouge pas.
 - Un robot compile à chaque envoi. `main` est publié à l'adresse actuelle du jeu, qui ne change pas : https://pasqualiniflav-rgb.github.io/petanque/. Chaque autre branche est publiée à sa propre adresse, sous `/petanque/b/<branche>/`. Les liens de partie existants continuent de marcher.
 - Les pages de banc chargent le jeu compilé du dossier `dist/`.
 - `ARCHITECTURE.md` à la racine (fourni par Flavio), et un `CLAUDE.md` d'une page : la carte des dossiers, les commandes, les règles du travail en parallèle, et la consigne de lire la notice du module avant d'y travailler.
-- Le rangement : les missions dans `missions/`, les anciennes maquettes de la racine dans `reference/maquettes/`, `BACKLOG.md` découpé (ce qui est clos dans `archives/`, ce qui reste ouvert réparti plus tard dans les notices), `BUILD.md` réduit à ce qui reste vrai.
+**Le rangement du dépôt** (précisé le 18 décembre, 16 h, à la demande de Flavio). Le but : une session ne lit que ce qui sert à son module.
+
+- **Une racine courte** : `package.json`, `CLAUDE.md`, `ARCHITECTURE.md`, `A-RETIRER.md`, les fichiers que GitHub et le robot exigent à cet endroit, et les dossiers. Le code du jeu y reste jusqu'à la livraison 2, puis part sous `src/`.
+- **`missions/`** : un fichier par mission ouverte. `mission-lancer-donnee.md` est éclaté : un fichier pour chacun des lots 7, 8 et 9, avec les règles de cadrage qui valent encore ; les lots clos (1 à 6 sexies) vont dans `archives/`. Le texte des lots ouverts est repris mot pour mot.
+- **`BACKLOG.md`** : ce qui est clos va dans `archives/` ; ce qui reste ouvert est réparti dans les notices des modules à la livraison 6, et d'ici là tient dans un fichier court.
+- **`BUILD.md`** : réduit à ce qui reste vrai. Ce qui décrit un banc part avec ce banc.
+- **`reference/`** : un dossier par sujet (`ecrans`, `personnages`, `sol3d`, `maquettes` pour les anciennes maquettes de la racine). Une session n'ouvre que le dossier que sa mission ou la notice de son module nomme.
+- **`captures/`** : les captures des lots clos sont listées dans `A-RETIRER.md` (elles restent dans l'historique de Git si Flavio les retire). Les nouvelles se rangent dans `captures/<mission>/`. Une capture n'entre dans le dépôt que si une mission la demande comme preuve.
+- **`archives/`** : ce qui est clos. Personne ne le lit sans que Flavio le demande.
+- **Dans `CLAUDE.md`** : `archives/`, `captures/` et les dossiers de `reference/` qui ne sont pas ceux de la mission ne se lisent pas, sauf demande de Flavio.
+
+Ranger, c'est déplacer : la règle 4 vaut ici aussi. Les chemins cités dans les missions ouvertes et dans les bancs sont mis à jour.
 
 À la fin de cette livraison, la session de l'app peut démarrer : elle embarque `dist/`.
 
@@ -98,7 +114,8 @@ Les écrans restent ceux d'aujourd'hui, à l'identique. Leur refonte est la miss
 
 - Un script (`npm run frontieres`) échoue si un module importe l'intérieur d'un autre module, ou si un module du moteur (`physique`, `regles`, `terrain`, `bot`, les calculs de `lancer`) importe React, le navigateur ou le réseau.
 - Un second (`npm run perimetre -- <module>`) échoue si la branche a touché un fichier hors du dossier de son module.
-- Une notice par module (`CLAUDE.md` dans son dossier) : ce qu'il possède, sa porte d'entrée, ses tests, ce qu'il ne doit pas toucher, les défauts notés en chemin, ce qui reste ouvert de `BACKLOG.md`.
+- Une notice par module (`CLAUDE.md` dans son dossier) : ce qu'il possède, sa porte d'entrée, ses tests, son dossier de `reference/` s'il en a un, ce qu'il ne doit pas toucher, les défauts notés en chemin, ce qui reste ouvert de `BACKLOG.md`.
+- Les captures de `reference/decoupe/` ont fini de servir : elles rejoignent `A-RETIRER.md`.
 - Viser moins de 600 lignes par fichier de code. Au-dessus, le dire et dire pourquoi.
 - **L'essai à blanc** : deux branches ouvertes en même temps sur deux modules (par exemple `decor/essai` et `son/essai`), chacune avec un changement visible, chacune essayée à son adresse, puis fusionnées l'une après l'autre sans conflit.
 - Pour Flavio, une page : comment ouvrir une session sur un module (créer la branche, la copie du dépôt, où trouver l'adresse d'essai, comment fusionner).
@@ -115,6 +132,7 @@ Les écrans restent ceux d'aujourd'hui, à l'identique. Leur refonte est la miss
 | Le jeu n'est pas plus lent | `?mesure`, mêmes conditions : pas de couche plus coûteuse ; le poids du jeu compilé est donné, avec la part de React |
 | Deux joueurs voient la même chose | `banc-deux-clients.html` et `banc-concurrents.html` passent comme avant |
 | Les modules sont étanches (livraison 6) | les deux scripts passent ; l'essai à blanc se fusionne sans conflit |
+| Une session lit peu (livraisons 1 et 6) | la liste des fichiers de la racine ; pour chaque module, le poids en Ko de ce qu'une session doit lire avant d'y travailler (`CLAUDE.md`, `ARCHITECTURE.md`, la notice, sa mission), à comparer aux 264 Ko de notes et aux 250 Ko d'`App.jsx` d'aujourd'hui |
 | Rien n'a été supprimé en silence | `A-RETIRER.md` ; le diff ne retire que ce qui a été déplacé |
 | Sur le téléphone | Flavio joue une partie contre l'ordinateur, et une partie à deux appareils, après chaque livraison |
 

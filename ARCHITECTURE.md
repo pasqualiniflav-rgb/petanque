@@ -72,6 +72,22 @@ Ce sont les fichiers que tous les modules utilisent. Ils sont petits et changent
 
 Ce qui ne se fait pas en parallèle : deux sessions sur le même module, et tout changement du tronc commun. Exemple avec la file du 18 décembre : le décor, les personnages, les écrans et l'app avancent ensemble ; le lot 8 (les chocs) et le lot 9 (le terrain à lire) touchent tous les deux `physique`, donc ils se suivent.
 
+## Le rangement du dépôt
+
+Précisé le 18 décembre, 16 h. Une session ne lit que ce qui sert à son module.
+
+| Dossier | Ce qu'il contient | Qui le lit |
+| --- | --- | --- |
+| La racine | `package.json`, `CLAUDE.md`, `ARCHITECTURE.md`, et rien du jeu | Toutes les sessions |
+| `src/` | Le code, un dossier par module, chacun avec ses tests et sa notice | La session du module |
+| `app/` | L'enveloppe iOS et Android | La session de l'app |
+| `missions/` | Un fichier par mission ouverte | La session de cette mission |
+| `reference/` | Les maquettes et les modèles, un dossier par sujet | La session dont la mission ou la notice nomme le dossier |
+| `captures/` | Les preuves en image, un dossier par mission | Personne, sauf demande de Flavio |
+| `archives/` | Les missions closes, l'ancien backlog | Personne, sauf demande de Flavio |
+
+Une capture n'entre dans le dépôt que si une mission la demande comme preuve. Une mission close part dans `archives/`.
+
 ## Ce que la découpe règle, et ce qu'elle ne règle pas
 
 | La gêne de Flavio | Ce que fait la découpe |
