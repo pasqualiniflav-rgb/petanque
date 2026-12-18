@@ -1,0 +1,15 @@
+
+=== La place ===
+  ✓ sortie par le côté : morte (x = 1117.0, y = -17.0)
+  ✓ toucher la ligne de côté = morte
+  ✓ à 2 px de la ligne, encore vivante
+  ✓ elle s'est arrêtée hors des lignes
+  ✓ dans la bande hors-jeu, contre la planche
+  ✓ et immobile
+  ✓ au bit près sur deux simulations
+  ✓ sortie par le fond : morte, y = -17.0
+  ✓ une morte posée n'est pas bousculée par une vivante
+  ✓ score : la boule A morte, pourtant plus proche, ne compte pas
+  ✓ tour : A n'a rien de valable, c'est à A de rejouer
+
+Tout passe.

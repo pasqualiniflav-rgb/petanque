@@ -1,0 +1,79 @@
+
+=== deprojeter(projeter(p)) = p ===
+  ✓ La place : 1000 points, 0 hors de l'écran ou sans sol
+  ✓ La place : écart maximal aller-retour 0.0000 px (seuil 0,5)
+
+=== La machine du geste ===
+  ✓ La place : un tap (0,12 s) pose la cible et ne lance pas
+  ✓ La place : 0,26 s d'immobilité, la boule part
+  ✓ La place : la cible se pose 84 px au-dessus du doigt
+  ✓ La place : un nouveau toucher ajuste en relatif, la cible ne saute pas sous le doigt
+  ✓ La place : puis elle suit le doigt au pixel (écran : 10.000 px pour 10 px de doigt)
+  ✓ La place : un glissé de 4 px ne casse pas la concentration
+  ✓ La place : un glissé de 9 px la remet à zéro
+
+=== Une partie ancienne est migrée ===
+  ✓ classique → place
+  ✓ classique : le cochonnet garde sa place en proportion (550, 1238) sur 1100 × 4125
+  ✓ classique : les boules tombent dans le nouveau terrain
+  ✓ classique : le corps annoncé est abandonné (il n'a plus de sens à cette échelle)
+  ✓ long → place
+  ✓ long : le cochonnet garde sa place en proportion (550, 1238) sur 1100 × 4125
+  ✓ long : les boules tombent dans le nouveau terrain
+  ✓ long : le corps annoncé est abandonné (il n'a plus de sens à cette échelle)
+  ✓ une partie neuve démarre sur « La place »
+
+=== La zone de chute est dans la fenêtre de visée ===
+
+  La place — zone légale du cochonnet : 1650 à 2750 px
+    cochonnet à 6.0 m · roulette  chute à 1.7 m → écran y = 518 (fenêtre 0–650), doigt à y = 603
+  ✓ La place · cochonnet 6.0 m · roulette : la chute se pose en un geste
+    cochonnet à 6.0 m · demi      chute à 3.6 m → écran y = 417 (fenêtre 0–650), doigt à y = 503
+  ✓ La place · cochonnet 6.0 m · demi : la chute se pose en un geste
+    cochonnet à 6.0 m · plombee   chute à 5.7 m → écran y = 352 (fenêtre 0–650), doigt à y = 438
+  ✓ La place · cochonnet 6.0 m · plombee : la chute se pose en un geste
+  ✓ La place · cochonnet 6.0 m · tir : la caméra se cale sur la boule adverse la plus proche
+    cochonnet à 10.0 m · roulette  chute à 2.1 m → écran y = 489 (fenêtre 0–650), doigt à y = 574
+  ✓ La place · cochonnet 10.0 m · roulette : la chute se pose en un geste
+    cochonnet à 10.0 m · demi      chute à 5.4 m → écran y = 360 (fenêtre 0–650), doigt à y = 445
+  ✓ La place · cochonnet 10.0 m · demi : la chute se pose en un geste
+    cochonnet à 10.0 m · plombee   chute à 9.3 m → écran y = 284 (fenêtre 0–650), doigt à y = 369
+  ✓ La place · cochonnet 10.0 m · plombee : la chute se pose en un geste
+  ✓ La place · cochonnet 10.0 m · tir : la caméra se cale sur la boule adverse la plus proche
+
+=== Chaque coup regarde ailleurs ===
+    roulette 557 px · demi 1359 px · plombée 2312 px · cochonnet 2475 px
+  ✓ cochonnet à 9 m : roulette 557 px < demi 1359 px < plombée 2312 px < cochonnet 2475 px
+  ✓ la roulette regarde près du cercle de lancer (557 px)
+  ✓ la plombée regarde juste devant le cochonnet (163 px avant)
+
+=== Les valeurs du prototype ===
+  ✓ caméra de visée en (0.36 ; 3.8 ; -3.4) m
+  ✓ elle regarde (0.01 ; 0 ; 8.3) m
+  ✓ focale = min(largeur × 1.65 ; hauteur × 1), centre optique à 46 % de la hauteur
+  ✓ la focale zoome ×1.45 pendant la concentration
+  ✓ la cible se pose 84 px au-dessus du doigt
+  ✓ immobile = à moins de 7 px
+  ✓ lancer si le doigt est resté immobile 0.25 s
+  ✓ concentration au-delà de 0.15 s
+  ✓ ×1 jusqu'à 2,5 m
+  ✓ ×2.15 à partir de 10,5 m
+  ✓ ×1.575 à mi-chemin (6,5 m)
+
+=== Un seul terrain ===
+  ✓ un seul terrain : place
+  ✓ 275 pixels par mètre
+  ✓ 4.00 m de large
+  ✓ cercle de lancer à 1.20 m de la ligne arrière
+  ✓ ligne de fond à 13.80 m devant le cercle
+  ✓ cochonnet entre 6 et 10 m
+
+=== Les couleurs passent par les chartes ===
+  ✓ charte Boulodrome 62 : cible et quatre états de cercle déclarés
+  ✓ charte Ivoire : cible et quatre états de cercle déclarés
+
+=== Le cercle au plus serré ===
+  La place, cible à 1800 px : 54 × 91 px (boule : 22 px)
+  ✓ La place : largeur du cercle 54 px, au-dessus du seuil de lisibilité (24 px)
+
+Tout passe.

@@ -429,7 +429,7 @@ function placeLibre(st) {
   return engagees.some(t => st.players.filter(p => p.team === t).length < 3);
 }
 
-function newMene(st, firstTeam, num) {
+export function newMene(st, firstTeam, num) {
   // Équipes de tailles différentes : même total de boules par équipe.
   // Ex. à 2 contre 3 avec 2 boules/joueur : le duo reçoit 3 boules chacun.
   // Plafond de 4 boules par joueur pour éviter les cas absurdes (1 contre 3).
@@ -839,7 +839,7 @@ export function lancerDonnee(T, genre, cible, s, sup, rnd) {
 }
 
 
-function makeBodies(st) {
+export function makeBodies(st) {
   const m = st.mene;
   const bodies = m.boules.map(b => ({ ...b, r: R_BOULE, mass: 1, vx: 0, vy: 0, kind: "boule" }));
   if (m.cochonnet) bodies.push({ ...m.cochonnet, r: R_COCH, mass: MASSE_COCH, vx: 0, vy: 0, kind: "coch" });

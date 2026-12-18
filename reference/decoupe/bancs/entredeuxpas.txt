@@ -1,0 +1,40 @@
+
+=== Le même lancer, image par image ===
+  cadence              images   sans interpolation        avec interpolation
+  60,00 Hz · gigue 1 ms    167     0 sur place, × 1.00     0 sur place, × 1.06   (au plus 11.3 px d'écran par image)
+  ✓ 60,00 Hz · gigue 1 ms : même physique avec et sans interpolation — 175 pas, arrêt identique au bit près
+  ✓ 60,00 Hz · gigue 1 ms : aucune image où la boule reste sur place
+  ✓ 60,00 Hz · gigue 1 ms : aucune image qui avance de plus de 1,5 fois la précédente (pire ×1.058)
+  60,00 Hz · gigue 2 ms    167     0 sur place, × 1.00     0 sur place, × 1.12   (au plus 11.6 px d'écran par image)
+  ✓ 60,00 Hz · gigue 2 ms : même physique avec et sans interpolation — 175 pas, arrêt identique au bit près
+  ✓ 60,00 Hz · gigue 2 ms : aucune image où la boule reste sur place
+  ✓ 60,00 Hz · gigue 2 ms : aucune image qui avance de plus de 1,5 fois la précédente (pire ×1.119)
+  60,10 Hz · gigue 1 ms    167     2 sur place, × 1.00     0 sur place, × 1.06   (au plus 11.3 px d'écran par image)
+  ✓ 60,10 Hz · gigue 1 ms : même physique avec et sans interpolation — 175 pas, arrêt identique au bit près
+  ✓ 60,10 Hz · gigue 1 ms : aucune image où la boule reste sur place
+  ✓ 60,10 Hz · gigue 1 ms : aucune image qui avance de plus de 1,5 fois la précédente (pire ×1.058)
+  120,0 Hz · gigue 1 ms    341   170 sur place, × 0.68     0 sur place, × 1.12   (au plus 6.3 px d'écran par image)
+  ✓ 120,0 Hz · gigue 1 ms : même physique avec et sans interpolation — 175 pas, arrêt identique au bit près
+  ✓ 120,0 Hz · gigue 1 ms : aucune image où la boule reste sur place
+  ✓ 120,0 Hz · gigue 1 ms : aucune image qui avance de plus de 1,5 fois la précédente (pire ×1.119)
+  30,00 Hz · gigue 1 ms     80     0 sur place, × 1.00     0 sur place, × 1.03   (au plus 19.3 px d'écran par image)
+  ✓ 30,00 Hz · gigue 1 ms : même physique avec et sans interpolation — 175 pas, arrêt identique au bit près
+  ✓ 30,00 Hz · gigue 1 ms : aucune image où la boule reste sur place
+  ✓ 30,00 Hz · gigue 1 ms : aucune image qui avance de plus de 1,5 fois la précédente (pire ×1.026)
+  ✓ le banc voit le défaut qu'il corrige : 60,10 Hz, 120,0 Hz tressautent sans interpolation
+
+=== Le tampon ne change pas le dessin ===
+  ✓ 60,00 Hz · gigue 1 ms : avec tampon et sans, le même dessin au bit près (175 images)
+  ✓ 60,00 Hz · gigue 2 ms : avec tampon et sans, le même dessin au bit près (175 images)
+  ✓ 60,10 Hz · gigue 1 ms : avec tampon et sans, le même dessin au bit près (175 images)
+  ✓ 120,0 Hz · gigue 1 ms : avec tampon et sans, le même dessin au bit près (350 images)
+  ✓ 30,00 Hz · gigue 1 ms : avec tampon et sans, le même dessin au bit près (88 images)
+
+=== Le dessin est le temps réel, retardé d'un pas ===
+  ✓ 60,00 Hz · gigue 1 ms : la position dessinée est celle de l'instant t − 1/60 s, à 1.2e-12 px près
+  ✓ 60,00 Hz · gigue 2 ms : la position dessinée est celle de l'instant t − 1/60 s, à 1.5e-12 px près
+  ✓ 60,10 Hz · gigue 1 ms : la position dessinée est celle de l'instant t − 1/60 s, à 1.0e-12 px près
+  ✓ 120,0 Hz · gigue 1 ms : la position dessinée est celle de l'instant t − 1/60 s, à 1.4e-12 px près
+  ✓ 30,00 Hz · gigue 1 ms : la position dessinée est celle de l'instant t − 1/60 s, à 4.7e-13 px près
+
+Tout passe.

@@ -1,0 +1,34 @@
+Bot du salon, hôte présent
+  ✓ l'hôte joue tout de suite
+  ✓ l'invité attend
+  ✓ l'invité joue après 3 s de grâce (hôte disparu)
+Bot arrivé en cours de partie (sans boule cette mène, puis avec)
+  ✓ sans boule, personne n'a rien à jouer pour lui
+  ✓ avec ses boules, l'hôte joue pour lui
+Joueur remplacé par un bot
+  ✓ l'hôte reste l'hôte
+  ✓ l'hôte joue pour l'invité remplacé
+Hôte remplacé, seul humain (solo)
+  ✓ son appareil reste le meneur
+  ✓ il joue pour son propre bot
+Lancer déjà annoncé
+  ✓ personne ne double un lancer en cours
+Le cerveau accepte un joueur remplacé, et rend un coup à la donnée
+  ✓ coup valide : Plombée vers (550, 1755), concentration 1.5
+
+=== La place : 200 mènes par niveau ===
+  fanny     meilleure boule    63 px (  63 px ramenés au classique) · moyenne des trois  116 px · 0 boules mortes · 0 mènes sans cochonnet · 10.7 s
+  pointeur  meilleure boule    38 px (  38 px ramenés au classique) · moyenne des trois  104 px · 0 boules mortes · 0 mènes sans cochonnet · 18.2 s
+  fada      meilleure boule    30 px (  30 px ramenés au classique) · moyenne des trois  104 px · 0 boules mortes · 0 mènes sans cochonnet · 24.4 s
+  ✓ Fada (30 px) plus près que Pointeur (38 px)
+  ✓ Pointeur (38 px) plus près que Fanny (63 px)
+
+=== Temps de réflexion par coup ===
+  La place   fanny       27 ms
+  ✓ La place / fanny : 27 ms par coup (plafond 200 ms)
+  La place   pointeur    68 ms
+  ✓ La place / pointeur : 68 ms par coup (plafond 200 ms)
+  La place   fada        88 ms
+  ✓ La place / fada : 88 ms par coup (plafond 200 ms)
+
+Tout passe.

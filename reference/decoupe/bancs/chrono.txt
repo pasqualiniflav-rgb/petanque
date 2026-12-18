@@ -1,0 +1,50 @@
+=== L'horloge du tour ===
+  ✓ rev seul modifié : clé inchangée (3|p2|0|1)
+  ✓ un joueur rejoint : clé inchangée
+  ✓ tournée proposée et réglages changés : clé inchangée
+  ✓ une boule jouée : clé changée
+  ✓ mène suivante : clé changée
+  ✓ cochonnet posé : clé changée
+  ✓ partie finie : clé changée
+  ✓ le joueur au tour diffère bien (p2 vs p1)
+  ✓ joueur au tour différent : clé changée
+  ✓ ... alors que le nombre de boules posées est identique
+
+Temps écoulé : ce que le chronomètre lance
+  ✓ sans cible posée (doigt levé) : la boule part sur le point tiré au hasard, main qui tremble (s = 1.95)
+  ✓ sans cible posée (aucune visée) : la boule part sur le point tiré au hasard, main qui tremble (s = 1.95)
+  ✓ sans cible ET sans cible par défaut : rien ne part
+  ✓ doigt immobile depuis 0.4 s : vers la cible, concentration 1.539 (attendu 1.539)
+  ✓ doigt immobile depuis 1.3 s : vers la cible, concentration 0.588 (attendu 0.588)
+  ✓ doigt immobile depuis 2 s : vers la cible, concentration 0.658 (attendu 0.658)
+  ✓ doigt immobile depuis 3.5 s : vers la cible, concentration 1.089 (attendu 1.089)
+  ✓ doigt levé : concentration 1,7
+  ✓ doigt en mouvement (l'immobilité vient d'être remise à zéro) : concentration 1,7
+  ✓ ... et le cercle est au plus large
+  ✓ concentration 0.59 : 2 000 lancers, tous dans l'ellipse 63 × 107 px (rayon maximal 1.000)
+  ✓ concentration 1.09 : 2 000 lancers, tous dans l'ellipse 117 × 199 px (rayon maximal 1.000)
+  ✓ main posée 0.59 contre main qui tremble 2.20
+
+Le lancer au hasard du chronomètre
+  ✓ boule : 2891 lancers sans dispersion arrêtés dans l'aire de jeu (2 m du cercle à la ligne de fond), au plus 1 cm dehors — ce que laisse la dichotomie de chutePour ; 3.6 % franchissent une ligne et meurent
+  ✓ boule : l'arrêt est uniforme — moyenne (533, 1653) pour un centre (550, 1631)
+  ✓ boule : l'arrêt couvre toute l'aire (1045 × 3232 px pour 1067 × 3229)
+    (fronde, 6135f9f : moyenne 3,19 m · médiane 2,95 · 10,0 % de mortes · 0,17 à 6,65 m)
+    roulette  200 lancers : moyenne 3.33 m · médiane 3.11 · 17.0 % de mortes · 0.59 à 7.16 m
+  ✓ roulette : distance moyenne au cochonnet 3.33 m — la fronde faisait 3,19 m
+  ✓ roulette : 17.0 % de mortes — la fronde en faisait 10 %
+    demi      200 lancers : moyenne 3.38 m · médiane 3.37 ·  9.0 % de mortes · 0.18 à 7.16 m
+  ✓ demi : distance moyenne au cochonnet 3.38 m — la fronde faisait 3,19 m
+  ✓ demi : 9.0 % de mortes — la fronde en faisait 10 %
+    plombee   200 lancers : moyenne 3.30 m · médiane 2.95 ·  7.5 % de mortes · 0.52 à 7.02 m
+  ✓ plombee : distance moyenne au cochonnet 3.30 m — la fronde faisait 3,19 m
+  ✓ plombee : 7.5 % de mortes — la fronde en faisait 10 %
+    tir       200 lancers : moyenne 3.16 m · médiane 2.98 ·  5.0 % de mortes · 0.12 à 7.07 m
+  ✓ tir : distance moyenne au cochonnet 3.16 m — la fronde faisait 3,19 m
+  ✓ tir : 5.0 % de mortes — la fronde en faisait 10 %
+  ✓ cochonnet : 2 000 tirages, tous entre 6.0 et 10.0 m à 2 cm près (mesuré 6.00 à 9.99 m)
+  ✓ cochonnet : le tirage couvre la zone légale (3.99 m sur 4.0)
+    main qui tremble (s = 1.95) : 7.5 % de cochonnets à relancer
+  ✓ cochonnet : la main qui tremble en fait rater 7.5 % — on relance, comme pour un joueur
+
+Tout passe.

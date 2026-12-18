@@ -1,0 +1,38 @@
+=== La pause partagée ===
+  (c'est à p2 de jouer)
+
+-- Polarité : privée seulement --
+  ✓ partie marquée privée : pause autorisée
+  ✓ partie classée (privee: false) : refusée
+  ✓ MARQUEUR OUBLIÉ : refusée — la polarité penche du bon côté
+  ✓ marqueur mal typé : refusée
+
+-- Seul le joueur dont c'est le tour --
+  ✓ p1 n'est pas au tour : refusée
+  ✓ ... et l'écriture ne passe pas non plus
+  ✓ p2 met en pause
+  ✓ deux fois de suite : refusé, une pause est déjà posée
+
+-- Aucun horodatage dans l'état partagé --
+  ✓ l'objet pause ne porte que { par, tour } — trouvé : par,tour
+  ✓ aucune valeur ressemblant à une horloge — {"par":"p2","tour":"3|p2|0|1"}
+  ✓ la pause retient la clé du tour, pas une heure
+
+-- Reprise --
+  ✓ un autre joueur ne peut pas reprendre
+  ✓ celui qui a mis en pause reprend
+
+-- Expiration : bascule sur un bot --
+  ✓ avant expiration, le joueur est humain
+  ✓ expiration appliquée
+  ✓ le joueur est devenu un bot
+  ✓ il est marqué « remplacé » — il récupérera sa place en rejoignant
+  ✓ il garde son nom
+  ✓ il garde ses boules
+  ✓ la pause est levée
+  ✓ son compteur d'absences est remis à zéro
+
+-- La pause ne touche ni au score ni à la mène --
+  ✓ scores et mène inchangés après pause puis reprise
+
+Tout passe.

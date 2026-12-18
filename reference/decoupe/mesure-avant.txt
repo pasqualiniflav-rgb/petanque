@@ -1,0 +1,41 @@
+
+=== LE JEU · processeur ralenti ×4 · densité 2 · 6 coups ===
+coup  moment    images  images/s   pire image  dessin moyen
+    1 élan           5      14.6      99.5 ms     207.10 ms
+    1 vol           81      38.8     140.6 ms      11.04 ms
+    1 retour        58      41.2      70.4 ms      14.57 ms
+    2 élan          16      36.1      76.2 ms     467.24 ms
+    2 vol           50      35.2      93.7 ms      16.38 ms
+    2 retour        70      50.4      62.4 ms       9.51 ms
+    3 élan          13      65.0      23.1 ms     139.01 ms
+    3 vol          127      60.0      35.5 ms       4.59 ms
+    3 retour        84      60.1      22.9 ms       4.99 ms
+    4 élan          13      59.6      23.6 ms     120.78 ms
+    4 vol          112      61.0      31.8 ms       4.37 ms
+    4 retour        80      57.3      48.5 ms       5.37 ms
+    5 élan          13      52.5      40.9 ms     140.65 ms
+    5 vol          125      59.6      35.4 ms       3.86 ms
+    5 retour        84      60.0      21.6 ms       4.45 ms
+    6 élan          13      62.9      24.2 ms     139.38 ms
+    6 vol          127      60.6      24.8 ms       4.04 ms
+    6 retour        84      59.9      24.0 ms       4.99 ms
+
+parts du dessin du dernier coup (moyenne / pire, ms) :
+  dessin        4.25 /  13.10
+  décor         2.76 /   7.60
+  décor peint    3.32 /   7.10
+  d.muret       1.32 /   4.40
+  sol           1.08 /   4.70
+  d.herbe       0.92 /   3.40
+  d.arbres      0.64 /   3.80
+  boules        0.24 /   3.00
+  joueur        0.14 /   3.10
+  d.lavande     0.16 /   2.10
+  physique      0.13 /   3.60
+  d.ciel        0.10 /   3.30
+  d.collines    0.05 /   1.30
+  entre-deux-pas    0.03 /   1.40
+  poussière     0.03 /   0.80
+  d.nuages      0.02 /   0.60
+  d.prairie     0.02 /   1.10
+  visée         0.00 /   0.60

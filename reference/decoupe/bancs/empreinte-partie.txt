@@ -1,0 +1,18 @@
+depart meneur=p-un cible=13 figures=p-un:marius/paille/olive/1 p-deux:marius/paille/olive/2
+mene 1 first=A left=p-un:3 p-deux:3
+tour=1|p-un|0|1 pas=122
+coch par=p-un coch=4080aab10fc7f775,4098571a426e1d55 boules=
+tour=1|p-un|1|1 pas=173
+demi par=p-un coch=4080aab10fc7f775,4098571a426e1d55 boules=A:4081620521045512,4098fb42256ef552
+tour=1|p-deux|2|1 pas=195
+roulette par=p-deux coch=4080aab10fc7f775,4098571a426e1d55 boules=A:4081620521045512,4098fb42256ef552 B:40511ba8d0c4ba40,40970aa3bcfa25bc
+tour=1|p-deux|3|1 pas=134
+plombee par=p-deux coch=4080aab10fc7f775,4098571a426e1d55 boules=A:40817b190564d31c,4098e6e3bf9621f5 B:40511ba8d0c4ba40,40970aa3bcfa25bc B:4080e112b890b40e,40993efe88ff33fd
+tour=1|p-deux|4|1 pas=179
+demi par=p-deux coch=4080aab10fc7f775,4098571a426e1d55 boules=A:40817b190564d31c,4098e6e3bf9621f5 B:40511ba8d0c4ba40,40970aa3bcfa25bc B:4080e112b890b40e,40993efe88ff33fd B:4078db018b1e9b82,4096edabc70f8d7d
+tour=1|p-un|5|1 pas=184
+roulette par=p-un coch=4080aab10fc7f775,4098571a426e1d55 boules=A:40817b190564d31c,4098e6e3bf9621f5 B:40511ba8d0c4ba40,40970aa3bcfa25bc B:4080e112b890b40e,40993efe88ff33fd B:4078db018b1e9b82,4096edabc70f8d7d A:407010e1dd6f1467,409a63ee16db1ee9
+tour=1|p-un|6|1 pas=175
+tir par=p-un coch=4080aab10fc7f775,4098571a426e1d55 boules=A:4077d847562c0f33,4097e7dcdf1e855b B:40511ba8d0c4ba40,40970aa3bcfa25bc B:4080e112b890b40e,40993efe88ff33fd B:4078db018b1e9b82,4096edabc70f8d7d A:407010e1dd6f1467,409a63ee16db1ee9 A:40905c38f77380dc,c02f400000000000:mort
+fin de mene equipe=B points=1 scores=A:0 B:1 C:0
+mene 2 first=B left=p-un:3 p-deux:3

@@ -1,0 +1,29 @@
+=== La réservation d'un lancer ===
+  ✓ place vide : gagné
+  ✓ une seule requête, conditionnelle, à petanque/lancers-<code>/<version> — à côté du nœud de la partie, pas dedans
+  ✓ place prise : perdu, avec la fiche du gagnant (son lancer, et qui l'a lancé)
+  ✓ la place n'a pas été réécrite
+  ✓ le lancer suivant part d'un autre tapis : sa place est libre
+  ✓ réponse perdue puis refus par NOTRE fiche : gagné, pas perdu
+  ✓ refus au contenu illisible : la place est relue, le gagnant retrouvé
+  ✓ fiche d'un autre tour à la même place : pas d'arbitre, personne ne perd
+  ✓ refus des règles (401) : pas d'arbitre, une seule requête
+  ✓ réseau coupé : deux essais, une lecture, puis pas d'arbitre
+  ✓ refus que le navigateur ne montre pas : la place est relue, perdu quand même
+  ✓ erreur 503 puis succès : gagné au second essai
+
+=== Le premier ARRIVÉ gagne, pas le premier parti ===
+  ✓ A part, B 50 ms après (A à 300 ms, B à 20 ms) : B arrive le premier et gagne, A reçoit la fiche de B
+  ✓ B part, A 50 ms après (A à 300 ms, B à 20 ms) : B arrive le premier et gagne, A reçoit la fiche de B
+
+=== Les versions ===
+  ✓ téléphone à l'heure : le résultat (+3000) passe au-dessus de toute annonce du même tapis (+1)
+  ✓ téléphone en retard d'une heure : le résultat (+2) passe au-dessus de toute annonce du même tapis (+1)
+  ✓ téléphone en avance de 2 s : le résultat (+5000) passe au-dessus de toute annonce du même tapis (+1)
+  ✓ une version plus haute a été vue pendant le vol : le résultat passe encore au-dessus
+
+=== Nouvelle partie ===
+  ✓ les réservations de la partie sont effacées
+  ✓ celles des autres parties restent
+
+Tout passe.

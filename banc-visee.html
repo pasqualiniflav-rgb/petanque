@@ -156,6 +156,11 @@ window.fetch = async (url, opts) => {
     window.BANC.journal.push({
       t: Math.round(performance.now() - window.BANC.t0),
       cle, octets: opts.body.length, visee: window.BANC.enVisee || false,
+      // LE CONTENU, depuis la découpe (18 décembre) : la preuve « ce qui
+      // s'écrit dans Firebase n'a pas bougé » demande le contenu, pas
+      // seulement le nombre d'octets — une écriture peut changer sans
+      // changer de taille. Rien n'est retiré, un champ est ajouté.
+      corps: opts.body,
     });
     return { ok: true, json: async () => JSON.parse(opts.body) };
   }

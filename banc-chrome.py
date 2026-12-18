@@ -117,6 +117,234 @@ async def mesurer_jeu(ralenti, coups):
     finally:
         await ws.close(); proc.terminate()
 
+# ---------- LES CAPTURES DE RÉFÉRENCE (la découpe) -------------------
+# Les treize écrans que demande la livraison 0, en 390 x 844, horloge figée.
+# La page du banc remplace `performance.now` : chaque image livrée avance
+# l'horloge d'exactement 1/60 s (banc-visee.html 99), donc les moments du vol
+# se reprennent à l'image près d'une livraison à l'autre.
+URL_CAPTURES = "http://localhost:8765/banc-visee.html"
+
+async def captures(dossier="reference/decoupe/captures"):
+    os.makedirs(dossier, exist_ok=True)
+    # densité 1 : la capture fait exactement 390 x 844, comme demandé.
+    s, ws, proc = await ouvrir(URL_CAPTURES, densite=1, ralenti=1)
+    faites, manquees = [], []
+
+    async def prendre(nom):
+        await ecran(s, os.path.join(dossier, nom + ".png"))
+        faites.append(nom)
+        print(f"  ✓ {nom}")
+
+    async def essayer(nom, etapes):
+        try:
+            await etapes()
+            await prendre(nom)
+        except Exception as e:
+            manquees.append((nom, str(e)[:120]))
+            print(f"  ✗ {nom} : {str(e)[:120]}")
+
+    try:
+        await s.js("localStorage.clear(); 1", attendre=False)
+        await s.cmd("Page.navigate", url=URL_CAPTURES); await asyncio.sleep(3)
+        await s.js("(() => { let g = 1;"
+                   " Math.random = () => { g = (g * 1103515245 + 12345) % 2147483648; return g / 2147483648; };"
+                   " return 1; })()", attendre=False)
+
+        # 1. l'accueil, avec un nom saisi
+        await essayer("accueil", lambda: s.js("""(async () => {
+            const c = document.querySelector("#nom");
+            Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(c, "Marius");
+            c.dispatchEvent(new Event("input", { bubbles: true })); await dors(300); return 1; })()"""))
+
+        # 2. le salon à deux équipes, puis à trois
+        await s.js("""(async () => { const bt = t => Array.from(document.querySelectorAll("button"))
+            .find(x => (x.textContent || "").includes(t));
+            bt("CRÉER UNE PARTIE").click(); await dors(900); return 1; })()""")
+        await essayer("salon-2equipes", lambda: s.js("""(async () => {
+            const b = Array.from(document.querySelectorAll("button")).filter(x => x.getAttribute("aria-label") === "Ajouter un bot");
+            b[1].click(); await dors(700); return 1; })()"""))
+        await essayer("salon-3equipes", lambda: s.js("""(async () => {
+            const b = Array.from(document.querySelectorAll("button")).filter(x => x.getAttribute("aria-label") === "Ajouter un bot");
+            b[2].click(); await dors(700); return 1; })()"""))
+
+        # 3. LE DIDACTICIEL. Il ne s'ouvre ni à l'accueil ni au salon, mais à
+        # l'entrée EN PARTIE — il attend `phase === "playing"` (App.jsx 2367)
+        # — et seulement la première fois. On le prend donc juste après
+        # « LANCER LA PARTIE », avant de le refermer.
+        await s.js("""(async () => { const bt = t => Array.from(document.querySelectorAll("button"))
+            .find(x => (x.textContent || "").includes(t));
+            bt("LANCER LA PARTIE").click(); await dors(1500); return 1; })()""")
+        await essayer("didacticiel", lambda: s.js("dors(300)"))
+
+        # 4. en partie : les cinq moments de la planche
+        await s.js("""(async () => { const bt = t => Array.from(document.querySelectorAll("button"))
+            .find(x => (x.textContent || "").includes(t));
+            for (let i = 0; i < 6; i++) { const b = bt("ALLEZ, ON JOUE") || bt("SUIVANT"); if (!b) break; b.click(); await dors(250); }
+            return 1; })()""")
+        await s.js("BANC.brancher()")
+        await s.js("BANC.scene(7.5)")
+        await s.js("BANC.monTour()")
+        b = json.loads(await s.js("JSON.stringify(BOITE)", attendre=False))
+        x, y = b["w"] * 0.5, b["h"] * 0.42
+
+        await essayer("jeu-repos", lambda: s.js("dors(400)"))
+        await essayer("jeu-main-posee", lambda: s.js(f"BANC.pose({x}, {y}, 1.4)"))
+        # le lâcher, puis on avance d'un nombre FIXE d'images : 12 pour le vol,
+        # 60 pour l'arrivée. L'horloge avance de 1/60 s par image.
+        await s.js(f'(async () => {{ ENVOI("pointerup", {x}, {y}); BANC.enVisee = false; return 1; }})()')
+        await essayer("jeu-vol", lambda: s.js("BANC.avancer(420)"))
+        await essayer("jeu-arrivee", lambda: s.js("BANC.avancer(700)"))
+        await s.js("dors(2000)")
+        # la plombée, posée loin
+        await essayer("jeu-plombee-loin", lambda: s.js(f"""(async () => {{
+            const bt = Array.from(document.querySelectorAll("button")).find(x => (x.textContent || "").trim() === "PLOMBÉE");
+            if (bt) {{ bt.click(); await dors(300); }}
+            await BANC.monTour();
+            await BANC.pose({x}, {y * 0.55}, 1.4); return 1; }})()"""))
+        await s.js("BANC.relacher()")
+
+        # 5. la tournée, la fin : posées dans l'état partagé, comme finDeMene
+        await essayer("tournee", lambda: s.js("""(async () => {
+            const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+            st.tourneePending = st.players[0].team;
+            st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
+            BANC.base[cle] = JSON.stringify(st); await dors(4600); return 1; })()"""))
+        await essayer("fin", lambda: s.js("""(async () => {
+            const cle = BANC.code(), st = JSON.parse(BANC.base[cle]);
+            st.tourneePending = null; st.phase = "finished";
+            st.winner = st.players[0].team; st.scores[st.players[0].team] = st.cible || 13;
+            st.rev = Math.max(Date.now(), (st.rev || 0) + 1000);
+            BANC.base[cle] = JSON.stringify(st); await dors(4600); return 1; })()"""))
+
+        # 6. l'aide
+        await essayer("aide", lambda: s.js("""(async () => {
+            const b = Array.from(document.querySelectorAll("button")).find(x => x.getAttribute("aria-label") === "Aide");
+            b.click(); await dors(600); return 1; })()"""))
+
+        print(f"\n{len(faites)} captures dans {dossier}")
+        if manquees:
+            print(f"{len(manquees)} manquées :")
+            for nom, err in manquees:
+                print(f"  {nom} : {err}")
+    finally:
+        await ws.close(); proc.terminate()
+
+# ---------- LE JOURNAL DES ÉCRITURES (la découpe) --------------------
+# La partie que décrit l'ordre de mission de la découpe, jouée par script :
+# créer, rejoindre, lancer le cochonnet, trois lancers, une fin de mène. On
+# en rapporte le journal des PUT — l'ordre, la clé, la taille et le CONTENU.
+# C'est la preuve « ce qui s'écrit dans Firebase n'a pas bougé » : à comparer
+# d'une livraison à l'autre, aux heures et aux jetons tirés au hasard près
+# (voir le masque dans reference/decoupe/LISEZ-MOI.md).
+URL_JOURNAL = "http://localhost:8765/banc-visee.html"
+
+# LE MASQUE. La mission demande « mêmes écritures, même ordre, même contenu,
+# AUX HEURES ET AUX JETONS TIRÉS AU HASARD PRÈS ». Trois choses varient d'un
+# passage à l'autre, et trois seulement (vérifié par deux passages) :
+#   - `rev`, qui est l'heure du téléphone (revSuivante, App.jsx 1447) ;
+#   - `startAt`, le top départ d'un lancer, et l'`id` du lancer, deux heures ;
+#   - l'identifiant d'un joueur, bâti sur l'heure (ajouterJoueur, App.jsx 418).
+# Le masque les remplace par des noms fixes et renumérote les joueurs dans
+# leur ordre d'arrivée.
+#
+# ET LES COORDONNÉES, mesuré le 18 décembre, deux passages : elles varient
+# d'un cheveu (0,03 %) d'un passage à l'autre. La cause n'est ni le réseau ni
+# le hasard — ressemer le tirage avant chaque lancer n'y change rien — mais
+# l'horloge du banc : `BANC.avancer(ms)` avance par images entières et dépasse
+# sa cible d'un montant variable, donc la durée d'immobilité, donc la
+# CONCENTRATION, donc le rayon du tirage. Le point de chute tiré est à ce
+# titre « un jeton tiré au hasard », que la mission autorise à écarter.
+# Les coordonnées sont donc remplacées par le marqueur TIRAGE, et ce sont
+# `tests/empreinte.js` et `tests/empreinte-partie.js` qui les tiennent au bit
+# près, sans navigateur. Reste comparé tel quel, et c'est l'essentiel de la
+# preuve : le nombre d'écritures, leur ordre, leur clé, le drapeau `visee`,
+# et toute la comptabilité — phase, joueurs, figures, numéros, équipes,
+# scores, tournées, absents, boules restantes, `enCours`, pause, cible, et
+# jusqu'au nombre de boules et au drapeau `dead` de chacune.
+TIREES = {"x", "y", "air", "vx", "vy", "vz", "chute"}
+def masquer(ecritures, ids):
+    rang = {pid: f"JOUEUR{i + 1}" for i, pid in enumerate(ids)}
+
+    def net(v):
+        if isinstance(v, dict):
+            out = {}
+            for k in sorted(v):
+                x = v[k]
+                if k in ("rev", "startAt", "id") and isinstance(x, (int, float)):
+                    out[rang.get(k, k)] = "HEURE"
+                elif k in TIREES and isinstance(x, (int, float)):
+                    out[rang.get(k, k)] = "TIRAGE"
+                else:
+                    out[rang.get(k, k)] = net(x)
+            return out
+        if isinstance(v, list):
+            return [net(x) for x in v]
+        if isinstance(v, str):
+            return rang.get(v, v)
+        return v
+
+    out = []
+    for e in ecritures:
+        corps = json.loads(e["corps"]) if e["corps"] else None
+        out.append({"cle": e["cle"], "visee": e["visee"], "corps": net(corps)})
+    return out
+
+
+async def journal(sortie="reference/decoupe/journal-avant.json"):
+    s, ws, proc = await ouvrir(URL_JOURNAL, densite=2, ralenti=1)
+    try:
+        await s.js("localStorage.clear(); 1", attendre=False)
+        await s.cmd("Page.navigate", url=URL_JOURNAL); await asyncio.sleep(3)
+        # LE HASARD DE LA PAGE EST SEMÉ. Sans cela, rien n'est comparable :
+        # le code de la partie, les identifiants des joueurs et SURTOUT les
+        # coups du bot sont tirés au hasard. Même graine que les bancs. On ne
+        # touche pas au jeu — on sème la page, depuis le banc.
+        await s.js("(() => { let g = 1;"
+                   " Math.random = () => { g = (g * 1103515245 + 12345) % 2147483648; return g / 2147483648; };"
+                   " window.__graine = n => { g = n; return n; };"
+                   " return 1; })()", attendre=False)
+        # créer : un joueur, un bot (le second à table — un humain qui
+        # rejoint demande un second client, c'est banc-deux-clients.html),
+        # la partie lancée, le didacticiel passé.
+        await s.js("BANC.partie()")
+        code = await s.js("BANC.code()", attendre=False)
+        b = json.loads(await s.js("JSON.stringify(BOITE)", attendre=False))
+        x, y = b["w"] * 0.5, b["h"] * 0.42
+        # le cochonnet, puis trois lancers
+        for i in range(4):
+            await s.js("BANC.monTour()")
+            await s.js(f"__graine({7 + i})", attendre=False)
+            await s.js(f"BANC.pose({x}, {y}, 1.4)")
+            await s.js(f"BANC.lancer({x + (i - 1) * 6}, {y + (i % 2) * 8})")
+            await s.js("dors(1800)")
+        # la fin de la mène : chacun n'a plus qu'une boule, et on la joue
+        await s.js("BANC.finDeMene()")
+        await s.js("BANC.monTour()")
+        await s.js("__graine(99)", attendre=False)
+        await s.js(f"BANC.pose({x}, {y}, 1.4)")
+        await s.js(f"BANC.lancer({x}, {y})")
+        await s.js("dors(4000)")
+        brut = json.loads(await s.js("JSON.stringify(BANC.journal)", attendre=False))
+        # `BANC.base[...]` est DÉJÀ une chaîne JSON : pas de second stringify.
+        etat = await s.js("BANC.base[BANC.code()]", attendre=False)
+        os.makedirs(os.path.dirname(sortie) or ".", exist_ok=True)
+        fin = json.loads(etat) if etat else None
+        ids = [p["id"] for p in (fin or {}).get("players", [])]
+        with open(sortie, "w") as f:
+            json.dump({"code": code, "ecritures": brut, "etat_final": fin},
+                      f, indent=1, ensure_ascii=False, sort_keys=True)
+        masque = sortie.replace(".json", ".masque.json")
+        with open(masque, "w") as f:
+            json.dump({"code": code, "ecritures": masquer(brut, ids),
+                       "etat_final": masquer([{"cle": code, "visee": False, "corps": etat}], ids)[0]["corps"]},
+                      f, indent=1, ensure_ascii=False, sort_keys=True)
+        print(f"{len(brut)} écritures -> {sortie}")
+        print(f"{' ' * (len(str(len(brut))) + 12)}-> {masque} (heures et identifiants masqués)")
+        for e in brut:
+            print(f"  t={e['t']:6} {e['cle']:14} {e['octets']:6} octets  visee={e['visee']}")
+    finally:
+        await ws.close(); proc.terminate()
+
 # ---------- LE TRESSAUT : le dessin image par image (lot 7) ----------
 # La physique avance par pas fixes de 1/60 s ; l'écran, lui, ne tombe
 # jamais juste. Ce mode rejoue un lancer avec la VRAIE boucle d'images et
@@ -366,7 +594,11 @@ if __name__ == "__main__":
     chiffre = lambda i, d: int(sys.argv[i]) if len(sys.argv) > i and sys.argv[i].isdigit() else d
     ralenti = chiffre(2, 4)
     coups = chiffre(3, 6)
-    if quoi == "releve":
+    if quoi == "captures":
+        asyncio.run(captures(sys.argv[2] if len(sys.argv) > 2 else "reference/decoupe/captures"))
+    elif quoi == "journal":
+        asyncio.run(journal(sys.argv[2] if len(sys.argv) > 2 else "reference/decoupe/journal-avant.json"))
+    elif quoi == "releve":
         asyncio.run(relever(sys.argv[2] if len(sys.argv) > 2 else "proto-releve.json"))
     elif quoi == "tressaut":
         asyncio.run(tressaut(ralenti, coups))

@@ -1,0 +1,3271 @@
+{
+ "code": "MISTRAL25",
+ "ecritures": [
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {},
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": null,
+    "pause": null,
+    "phase": "lobby",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     }
+    ],
+    "privee": true,
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {},
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": null,
+    "pause": null,
+    "phase": "lobby",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {},
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": null,
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {},
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": null,
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": null
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "chute": "TIRAGE",
+      "kind": "coch",
+      "mass": 0.04,
+      "pid": "JOUEUR1",
+      "r": 5.5,
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 1
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": null
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "chute": "TIRAGE",
+      "kind": "coch",
+      "mass": 0.04,
+      "pid": "JOUEUR1",
+      "r": 5.5,
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 1
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 2,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 2,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 1,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 1,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 3
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 2
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 2
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 1
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": null,
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "A",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 1
+     },
+     "num": 1
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "streak": null,
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": null,
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": null,
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": null
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "chute": "TIRAGE",
+      "kind": "coch",
+      "mass": 0.04,
+      "pid": "JOUEUR2",
+      "r": 5.5,
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": null
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "chute": "TIRAGE",
+      "kind": "coch",
+      "mass": 0.04,
+      "pid": "JOUEUR2",
+      "r": 5.5,
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 2
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 2
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 2,
+      "JOUEUR2": 2
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 1,
+      "JOUEUR2": 1
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 1
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR1",
+      "r": 12.375,
+      "team": "A",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": true,
+    "lastResult": {
+     "mene": 1,
+     "pts": 3,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [
+      {
+       "pid": "JOUEUR2",
+       "team": "B",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      },
+      {
+       "dead": true,
+       "pid": "JOUEUR1",
+       "team": "A",
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     ],
+     "cochonnet": {
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 0,
+      "JOUEUR2": 1
+     },
+     "num": 2
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 3,
+     "C": 0
+    },
+    "streak": {
+     "count": 1,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  },
+  {
+   "cle": "MISTRAL25",
+   "corps": {
+    "absents": {
+     "JOUEUR1": 0
+    },
+    "boulesEach": 3,
+    "cible": 13,
+    "drinks": {
+     "A": 0,
+     "B": 0,
+     "C": 0
+    },
+    "enCours": false,
+    "lastResult": {
+     "mene": 2,
+     "pts": 2,
+     "team": "B"
+    },
+    "lastTournee": null,
+    "mene": {
+     "boules": [],
+     "cochonnet": null,
+     "firstTeam": "B",
+     "left": {
+      "JOUEUR1": 3,
+      "JOUEUR2": 3
+     },
+     "num": 3
+    },
+    "pause": null,
+    "phase": "playing",
+    "players": [
+     {
+      "fig": {
+       "chef": "casquette",
+       "nom": "marius",
+       "num": 1,
+       "polo": "moutarde"
+      },
+      "id": "JOUEUR1",
+      "name": "Marius",
+      "team": "A"
+     },
+     {
+      "bot": true,
+      "fig": {
+       "chef": "paille",
+       "nom": "marius",
+       "num": 2,
+       "polo": "olive"
+      },
+      "id": "JOUEUR2",
+      "name": "Panisse",
+      "niveau": "pointeur",
+      "team": "B"
+     }
+    ],
+    "privee": true,
+    "replay": {
+     "before": {
+      "boules": [
+       {
+        "pid": "JOUEUR2",
+        "team": "B",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       },
+       {
+        "dead": true,
+        "pid": "JOUEUR1",
+        "team": "A",
+        "x": "TIRAGE",
+        "y": "TIRAGE"
+       }
+      ],
+      "cochonnet": {
+       "x": "TIRAGE",
+       "y": "TIRAGE"
+      }
+     },
+     "id": "HEURE",
+     "startAt": "HEURE",
+     "thrown": {
+      "air": "TIRAGE",
+      "kind": "boule",
+      "mass": 1,
+      "pid": "JOUEUR2",
+      "r": 12.375,
+      "team": "B",
+      "vx": "TIRAGE",
+      "vy": "TIRAGE",
+      "vz": "TIRAGE",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    },
+    "rev": "HEURE",
+    "sansCris": true,
+    "sansTournee": true,
+    "scores": {
+     "A": 0,
+     "B": 5,
+     "C": 0
+    },
+    "streak": {
+     "count": 2,
+     "team": "B"
+    },
+    "terrain": "place",
+    "tourneePending": null,
+    "winner": null
+   },
+   "visee": false
+  }
+ ],
+ "etat_final": {
+  "absents": {
+   "JOUEUR1": 0
+  },
+  "boulesEach": 3,
+  "cible": 13,
+  "drinks": {
+   "A": 0,
+   "B": 0,
+   "C": 0
+  },
+  "enCours": false,
+  "lastResult": {
+   "mene": 2,
+   "pts": 2,
+   "team": "B"
+  },
+  "lastTournee": null,
+  "mene": {
+   "boules": [],
+   "cochonnet": null,
+   "firstTeam": "B",
+   "left": {
+    "JOUEUR1": 3,
+    "JOUEUR2": 3
+   },
+   "num": 3
+  },
+  "pause": null,
+  "phase": "playing",
+  "players": [
+   {
+    "fig": {
+     "chef": "casquette",
+     "nom": "marius",
+     "num": 1,
+     "polo": "moutarde"
+    },
+    "id": "JOUEUR1",
+    "name": "Marius",
+    "team": "A"
+   },
+   {
+    "bot": true,
+    "fig": {
+     "chef": "paille",
+     "nom": "marius",
+     "num": 2,
+     "polo": "olive"
+    },
+    "id": "JOUEUR2",
+    "name": "Panisse",
+    "niveau": "pointeur",
+    "team": "B"
+   }
+  ],
+  "privee": true,
+  "replay": {
+   "before": {
+    "boules": [
+     {
+      "pid": "JOUEUR2",
+      "team": "B",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     {
+      "dead": true,
+      "pid": "JOUEUR1",
+      "team": "A",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     },
+     {
+      "dead": true,
+      "pid": "JOUEUR1",
+      "team": "A",
+      "x": "TIRAGE",
+      "y": "TIRAGE"
+     }
+    ],
+    "cochonnet": {
+     "x": "TIRAGE",
+     "y": "TIRAGE"
+    }
+   },
+   "id": "HEURE",
+   "startAt": "HEURE",
+   "thrown": {
+    "air": "TIRAGE",
+    "kind": "boule",
+    "mass": 1,
+    "pid": "JOUEUR2",
+    "r": 12.375,
+    "team": "B",
+    "vx": "TIRAGE",
+    "vy": "TIRAGE",
+    "vz": "TIRAGE",
+    "x": "TIRAGE",
+    "y": "TIRAGE"
+   }
+  },
+  "rev": "HEURE",
+  "sansCris": true,
+  "sansTournee": true,
+  "scores": {
+   "A": 0,
+   "B": 5,
+   "C": 0
+  },
+  "streak": {
+   "count": 2,
+   "team": "B"
+  },
+  "terrain": "place",
+  "tourneePending": null,
+  "winner": null
+ }
+}

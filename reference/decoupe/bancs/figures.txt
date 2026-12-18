@@ -1,0 +1,33 @@
+=== Les neuf figures ===
+  ✓ neuf figures déclarées : 9
+  ✓ chacune porte un tracé complet
+  ✓ les neuf tracés sont tous différents — aucune silhouette dupliquée
+  ✓ chacune a son torse paramétrable : c'est là que se pose le polo
+
+=== Neuf joueurs entrent : aucun doublon de numéro ===
+  ✓ neuf joueurs à table : 9
+  ✓ tous les numéros dans 1-9 : 1,2,3,4,5,6,7,8,9
+  ✓ les neuf numéros sont distincts
+  ✓ chaque joueur a une figure valide
+  ✓ table pleine : plus aucun numéro libre
+
+=== Un dixième changement vers un numéro pris est refusé ===
+  ✓ le numéro 1 est pris par Joueur1 : refusé pour Joueur9
+  ✓ son propre numéro lui reste disponible
+  ✓ hors de 1-9 : refusé
+
+=== Même équipe, même figure : couvre-chefs forcés ===
+  ✓ second joueur, même équipe, même figure : chef imposé « casquette »
+  ✓ autre équipe : le béret reste libre
+  ✓ autre figure, même équipe : le béret reste libre
+  ✓ troisième : le dernier chef restant « paille »
+  ✓ les trois chefs sont distincts
+
+=== La figure par défaut ne recopie pas un coéquipier ===
+  ✓ trois figures différentes dans la même équipe : marius, meme, facteur
+
+=== Les bots suivent exactement la même règle ===
+  ✓ un bot reçoit figure et numéro
+  ✓ il pioche dans les neuf mêmes figures
+
+Tout passe.
